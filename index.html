@@ -1930,7 +1930,6 @@ function ieMilestone(score){let hit=null;for(const e of IE)if(score>=e[2])hit=e;
 
 if(typeof module!=='undefined')module.exports={UNITS,SECTIONS,QUESTIONS,TIERS,judge,prepare,pickRound,rng,hashStr,nameKey,formulaKey,ieMilestone,MAX_SCORE};
 
-
 </script>
 <script>
 (function(){
@@ -2391,9 +2390,11 @@ function crPickQ(cr){
 }
 function crAlive(cr){return cr.lives.map((l,i)=>l>0?i:-1).filter(i=>i>=0);}
 function crNext(cr,i){const n=cr.order.length;for(let k=1;k<=n;k++){const j=(i+k)%n;if(cr.lives[j]>0)return j;}return i;}
+// every correct pass lights a fresh fuse: a new hidden 10–25 s timer and a calm green flask
+function crFuse(cr,now){cr.roundAt=now;cr.explodeAt=now+10000+Math.floor(Math.random()*15000);}
 function crNewRound(cr,start){
   const now=Date.now();
-  cr.round++;cr.qid=crPickQ(cr);cr.used=[];cr.holder=start;cr.turn++;cr.roundAt=now;cr.explodeAt=now+12000+Math.floor(Math.random()*23000);cr.phase='play';cr.last=null;
+  cr.round++;cr.qid=crPickQ(cr);cr.used=[];cr.holder=start;cr.turn++;crFuse(cr,now);cr.phase='play';cr.last=null;
 }
 function crPublish(){if(M&&M.cr)M.r.presence({cr:M.cr}).catch(()=>{});renderCR();}
 function crStart(){
@@ -2411,13 +2412,13 @@ function crHostStep(){
   if(cr.phase==='count'&&now>=cr.startAt){crNewRound(cr,0);changed=true;}
   else if(cr.phase==='play'){
     const hp=players().find(p=>p.peer===cr.order[cr.holder]);
-    if(!hp){cr.lives[cr.holder]=0;if(crAlive(cr).length<=1){cr.phase='over';cr.winner=crAlive(cr)[0]??-1;}else{cr.holder=crNext(cr,cr.holder);cr.turn++;}changed=true;}
+    if(!hp){cr.lives[cr.holder]=0;if(crAlive(cr).length<=1){cr.phase='over';cr.winner=crAlive(cr)[0]??-1;}else{cr.holder=crNext(cr,cr.holder);cr.turn++;crFuse(cr,now);}changed=true;}
     else{
       const sub=hp.presence.sub,q=QUESTIONS.find(x=>x.id===cr.qid);
       if(q&&sub&&typeof sub==='object'&&sub.g===cr.id&&sub.t===cr.turn){
         prepare(q);const a=+sub.a;
         if(Number.isInteger(a)&&a>=0&&a<q.answers.length&&!cr.used.includes(a)){
-          cr.used.push(a);cr.last={p:cr.holder,a};cr.holder=crNext(cr,cr.holder);cr.turn++;changed=true;
+          cr.used.push(a);cr.last={p:cr.holder,a};cr.holder=crNext(cr,cr.holder);cr.turn++;crFuse(cr,now);changed=true;
         }
       }
       if(now>=cr.explodeAt){cr.phase='boom';cr.boomIdx=cr.holder;cr.lives[cr.holder]=Math.max(0,cr.lives[cr.holder]-1);cr.nextAt=now+CR_BOOM;changed=true;}
@@ -2449,7 +2450,7 @@ function crMyIdx(){if(!M||!M.cr)return -1;const mine=players().find(p=>p.isMe&&p
 function renderCRFlask(){
   const cr=M.cr,f=$('flask');if(!cr)return;
   const el=cr.phase==='play'?(Date.now()-(+cr.roundAt||Date.now()))/1000:0;
-  const lvl=el<8?1:el<18?2:3;
+  const lvl=el<6?1:el<13?2:3;
   f.classList.toggle('l2',lvl===2);f.classList.toggle('l3',lvl===3);
   const cols={1:['#7cf5a0','#1f9d57'],2:['#ffd36b','#e08a1e'],3:['#ff8a6b','#d1281f']}[lvl];
   f.style.setProperty('--fl1',cols[0]);f.style.setProperty('--fl2',cols[1]);
@@ -2487,7 +2488,7 @@ function renderCR(){
   const form=$('crForm'),inp=$('crInput');
   $('crEnd').hidden=cr.phase!=='over';
   if(cr.phase==='count'){
-    $('crQ').textContent='Get ready…';$('crRule').textContent=`${n} players · ${cr.lives0} ${cr.lives0===1?'life':'lives'} each · the flask goes off at a random moment`;
+    $('crQ').textContent='Get ready…';$('crRule').textContent=`${n} players · ${cr.lives0} ${cr.lives0===1?'life':'lives'} each · answer to pass it on and reset the fuse`;
     $('crWho').textContent='Starting in a moment';$('crWho').className='who';form.hidden=true;$('crUsed').innerHTML='';$('crLast').textContent='';
   }else if(cr.phase==='play'){
     $('crQ').textContent=q?q.q:'';$('crRule').textContent='Any correct answer passes the flask · no repeats this round';

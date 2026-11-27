@@ -1,9 +1,24 @@
 /* Excited State: live rooms on Supabase Realtime.
    Implements the same small room API the game uses on claude.ai
-   (join → presence / onPeers / leave), using Realtime Presence.
+   (join → presence / onPeers / leave).
+
+   Supabase allows each client only 5 Presence updates per 30 s, so:
+   - Presence carries who is in the room (nick, avatar, host flag), which rarely changes.
+   - Everything else (game state, answers, scores, the flask) goes over Broadcast.
    No accounts and nothing stored: a room only exists while people are in it. */
 (function () {
   var CFG = window.ES_SUPABASE || {};
+  var PRES_KEYS = ['nick', 'av', 'host', 'hostSince'];
+  var PRES_MAX = 4, PRES_WINDOW = 31000; // stay under 5 per 30 s
+  var BC_GAP = 120;                       // min ms between this client's broadcasts
+  function dbg() { if (window.ES_DEBUG) console.log.apply(console, ['[room]'].concat([].slice.call(arguments))); }
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function meaningful(v) {
+    if (v == null || v === false || v === 0 || v === '') return false;
+    if (Array.isArray(v)) return v.length > 0;
+    return true;
+  }
+
   window.__esMockRoom = (async function () {
     if (!CFG.url || !CFG.key || !window.supabase) return null;
     var sb;
@@ -16,51 +31,146 @@
     var myId = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 
     async function join(name) {
-      var ch = sb.channel('es:' + name, { config: { presence: { key: myId } } });
-      var listeners = [], errHandlers = [], state = {}, joined = false, left = false;
-      var dirty = false, sending = false, retry = 0, timer = null;
+      var topic = 'es:' + name;
+      var ch = null, listeners = [], errHandlers = [], left = false, everJoined = false;
+      var pres = {}, data = {}, seq = 0;       // my state
+      var others = {};                          // peer key → {n, v} latest broadcast data
+      var presSent = [], presDirty = false, presTimer = null, presBusy = false;
+      var bcDirty = false, bcTimer = null, bcLast = 0, connected = false;
+      var greetTimer = null;
 
       function peers() {
-        var ps = ch.presenceState(), out = [];
+        if (!ch) return [];
+        var ps = ch.presenceState(), out = [], seenMe = false;
         Object.keys(ps).forEach(function (k) {
           var metas = ps[k]; var m = metas[metas.length - 1] || {}; var p = {};
-          Object.keys(m).forEach(function (f) { if (f !== 'presence_ref') p[f] = m[f]; });
+          if (k === myId) { seenMe = true; Object.assign(p, pres, data); }
+          else {
+            PRES_KEYS.forEach(function (f) { if (f in m) p[f] = m[f]; });
+            var d = others[k] && others[k].v;
+            if (d && typeof d === 'object') Object.keys(d).forEach(function (f) { if (PRES_KEYS.indexOf(f) < 0) p[f] = d[f]; });
+          }
           out.push({ peer: k, presence: p, isMe: k === myId, sameTab: k === myId, kind: 'human' });
         });
+        if (!seenMe && connected && pres.nick) out.push({ peer: myId, presence: Object.assign({}, pres, data), isMe: true, sameTab: true, kind: 'human' });
         return out;
       }
-      function emit() { var p = peers(); listeners.slice().forEach(function (f) { try { f({ peers: p }); } catch (e) {} }); }
-      ch.on('presence', { event: 'sync' }, emit);
-
-      // Send the latest state; coalesce bursts and retry if the server pushes back.
-      function schedule(ms) { if (!timer) timer = setTimeout(flush, ms); }
-      async function flush() {
-        timer = null;
-        if (left || !joined || sending || !dirty) return;
-        sending = true; dirty = false;
-        var res;
-        try { res = await ch.track(JSON.parse(JSON.stringify(state))); } catch (e) { res = 'error'; }
-        sending = false;
-        if (res !== 'ok') { dirty = true; retry = Math.min(retry + 1, 6); schedule(250 * retry + Math.random() * 400); }
-        else { retry = 0; if (dirty) schedule(60); }
+      var emitQueued = false;
+      function emit() {
+        if (emitQueued) return; emitQueued = true;
+        setTimeout(function () {
+          emitQueued = false; var p = peers();
+          listeners.slice().forEach(function (f) { try { f({ peers: p }); } catch (e) {} });
+        }, 0);
       }
 
-      await new Promise(function (resolve, reject) {
-        var t = setTimeout(function () { reject(new Error('timeout')); }, 12000);
-        ch.subscribe(function (status, err) {
-          if (status === 'SUBSCRIBED') {
-            clearTimeout(t);
-            if (!joined) { joined = true; resolve(); } else { dirty = true; schedule(50); } // re-track after a reconnect
-          } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-            if (!joined) { clearTimeout(t); reject(err || new Error(status)); }
-            else if (!left) errHandlers.forEach(function (f) { try { f(err || new Error(status)); } catch (e) {} });
-          }
+      /* Presence: budgeted, always sends the latest. */
+      function presSchedule() {
+        if (presTimer || presBusy || !presDirty || !connected) return;
+        var now = Date.now();
+        presSent = presSent.filter(function (t) { return now - t < PRES_WINDOW; });
+        var wait = presSent.length < PRES_MAX ? 0 : PRES_WINDOW - (now - presSent[0]) + 50;
+        presTimer = setTimeout(presFlush, Math.max(wait, 40));
+      }
+      async function presFlush() {
+        presTimer = null;
+        if (left || !connected || !presDirty) return;
+        presDirty = false; presBusy = true; presSent.push(Date.now());
+        var res; try { res = await ch.track(clone(pres)); } catch (e) { res = 'error'; }
+        presBusy = false; dbg('track', res);
+        if (res !== 'ok') presDirty = true;
+        presSchedule();
+      }
+
+      /* Broadcast: coalesced, rate-limited. */
+      function bcSchedule() {
+        if (bcTimer || !bcDirty || !connected) return;
+        bcTimer = setTimeout(bcFlush, Math.max(15, BC_GAP - (Date.now() - bcLast)));
+      }
+      function bcFlush() {
+        bcTimer = null;
+        if (left || !connected || !bcDirty) return;
+        bcDirty = false; bcLast = Date.now(); seq++;
+        ch.send({ type: 'broadcast', event: 'st', payload: { k: myId, n: seq, v: clone(data) } })
+          .then(function (r) { if (r !== 'ok') { dbg('send', r); bcDirty = true; bcSchedule(); } })
+          .catch(function () { bcDirty = true; bcSchedule(); });
+      }
+      function hasData() { return Object.keys(data).some(function (k) { return meaningful(data[k]); }); }
+
+      function connect() {
+        return new Promise(function (resolve, reject) {
+          var c = sb.channel(topic, { config: { presence: { key: myId }, broadcast: { self: false, ack: false } } });
+          ch = c;
+          c.on('presence', { event: 'sync' }, function () {
+            if (c !== ch) return;
+            var keys = c.presenceState();
+            Object.keys(others).forEach(function (k) { if (!(k in keys)) delete others[k]; });
+            emit();
+          });
+          c.on('presence', { event: 'join' }, function (ev) {
+            if (c !== ch || ev.key === myId) return;
+            // someone new arrived: tell them our game state (spread out to avoid bursts)
+            if (hasData() && !greetTimer) greetTimer = setTimeout(function () { greetTimer = null; bcDirty = true; bcSchedule(); }, 150 + Math.random() * 900);
+          });
+          c.on('broadcast', { event: 'st' }, function (msg) {
+            if (c !== ch) return;
+            var p = msg && msg.payload; if (!p || typeof p.k !== 'string' || p.k === myId) return;
+            var cur = others[p.k];
+            if (cur && +p.n <= cur.n && +p.n > 1) return;
+            others[p.k] = { n: +p.n || 0, v: p.v };
+            emit();
+          });
+          var t = setTimeout(function () { if (!connected) reject(new Error('timeout')); }, 12000);
+          c.subscribe(function (status, err) {
+            if (c !== ch) return;
+            dbg('status', status, err && err.message);
+            if (status === 'SUBSCRIBED') {
+              clearTimeout(t); connected = true; everJoined = true;
+              presDirty = true; presSent = presSent.filter(function (x) { return Date.now() - x < PRES_WINDOW; });
+              presSchedule();
+              if (hasData()) { bcDirty = true; bcSchedule(); }
+              resolve();
+            } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+              var was = connected; connected = false;
+              if (!everJoined) { clearTimeout(t); reject(err || new Error(status)); return; }
+              if (left) return;
+              if (was) reconnect();
+            }
+          });
         });
-      });
+      }
+      var reconnecting = false;
+      function reconnect() {
+        if (reconnecting || left) return; reconnecting = true;
+        var old = ch; ch = null; try { sb.removeChannel(old); } catch (e) {}
+        var tries = 0;
+        (function again() {
+          if (left) return;
+          tries++;
+          setTimeout(function () {
+            connect().then(function () { reconnecting = false; emit(); })
+              .catch(function () {
+                try { sb.removeChannel(ch); } catch (e) {} ch = null;
+                if (tries >= 6) { reconnecting = false; errHandlers.forEach(function (f) { try { f(new Error('lost')); } catch (e) {} }); }
+                else again();
+              });
+          }, 800 * tries);
+        })();
+      }
+
+      await connect();
 
       return {
         presence: function (patch) {
-          Object.assign(state, patch || {}); dirty = true; schedule(30 + Math.random() * 40);
+          var pChanged = false, dChanged = false;
+          Object.keys(patch || {}).forEach(function (k) {
+            var v = patch[k];
+            if (PRES_KEYS.indexOf(k) >= 0) { if (JSON.stringify(pres[k]) !== JSON.stringify(v)) { pres[k] = v; pChanged = true; } }
+            else { data[k] = v; dChanged = true; }
+          });
+          if (pChanged) { presDirty = true; presSchedule(); }
+          if (dChanged) { bcDirty = true; bcSchedule(); }
+          if (pChanged || dChanged) emit();
           return Promise.resolve();
         },
         onPeers: function (cb, eb) {
@@ -72,9 +182,9 @@
           };
         },
         leave: function () {
-          left = true; clearTimeout(timer);
-          try { ch.untrack(); } catch (e) {}
-          try { sb.removeChannel(ch); } catch (e) {}
+          left = true; clearTimeout(presTimer); clearTimeout(bcTimer); clearTimeout(greetTimer);
+          try { ch && ch.untrack(); } catch (e) {}
+          try { ch && sb.removeChannel(ch); } catch (e) {}
         }
       };
     }
