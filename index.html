@@ -235,6 +235,21 @@ textarea.sharebox{width:100%;font-family:var(--mono);background:var(--ink);color
 .used{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
 .used span{font-size:.8rem;padding:3px 9px;border-radius:4px;background:var(--plate);color:var(--soft);border-left:3px solid var(--c,var(--rule))}
 .crlast{text-align:center;font-family:var(--mono);font-size:.85rem;color:var(--muted);min-height:1.3em}
+.seat .sbub{position:absolute;bottom:calc(100% + 4px);left:50%;transform:translateX(-50%);max-width:min(220px,46cqi);padding:4px 10px;border-radius:8px;background:var(--plate);border:1px solid var(--c,var(--rule));color:var(--c,var(--soft));font-family:var(--mono);font-size:calc(clamp(.7rem,2.1cqi,1rem)*var(--sk));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.35);animation:bubIn .25s ease-out}
+.seat .sbub.no{text-decoration:line-through;opacity:.8}
+.seat .sbub.old{opacity:0;transition:opacity .6s}
+@keyframes bubIn{from{transform:translate(-50%,6px) scale(.85);opacity:0}to{transform:translateX(-50%);opacity:1}}
+.crbox{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;min-width:0}
+.crbox .field{min-width:0;width:100%}
+.crbox .btn:disabled{opacity:.4;cursor:default}
+.chain>*{min-width:0}
+.crbox .lives{min-width:3.2em;height:2.9em;padding:0 .6em;border-radius:999px;display:grid;place-items:center;border:1px solid var(--rule);background:var(--plate);color:var(--t1);font-weight:700;font-family:var(--mono)}
+.crbox .lives.gain{animation:gain .8s}
+@keyframes gain{30%{transform:scale(1.3);box-shadow:0 0 18px var(--t1)}}
+.crbox.mine .field{border-color:var(--sodium);box-shadow:0 0 0 3px rgba(255,200,58,.25)}
+.crbox .field:disabled{opacity:.55}
+.crup{font-family:var(--mono);font-size:.8rem;color:var(--muted);text-align:center;min-height:1.2em}
+@media (max-width:560px){.crturn .crbox{position:sticky;bottom:8px;z-index:5;background:var(--bg,#0b0d16);padding:6px;border-radius:12px}}
 @media (max-width:560px){.flask{width:21%}.modepick{grid-template-columns:1fr}}
 
 @media (max-width:820px){
@@ -397,7 +412,7 @@ textarea.sharebox{width:100%;font-family:var(--mono);background:var(--ink);color
           <span class="kicker">Game type</span>
           <div class="modepick" role="group" aria-label="Game type">
             <button class="mp" type="button" data-mode="race" aria-pressed="true"><b>Race</b><span>Everyone answers the same 7 questions at once. Highest energy wins.</span></button>
-            <button class="mp" type="button" data-mode="chain" aria-pressed="false"><b>Chain Reaction</b><span>Pass the unstable flask round the circle with a correct answer before it blows. Last one standing wins.</span></button>
+            <button class="mp" type="button" data-mode="chain" aria-pressed="false"><b>Chain Reaction</b><span>Pass the unstable flask round the circle with a correct answer before it blows. A rare answer wins a life back. Last one standing wins.</span></button>
           </div>
           <div id="livesRow" class="row" hidden><label class="kicker" for="livesSel">Lives each</label><select class="field" id="livesSel"><option value="1">1</option><option value="2">2</option><option value="3" selected>3</option><option value="4">4</option><option value="5">5</option></select></div>
           <span class="kicker">Topic</span>
@@ -417,11 +432,12 @@ textarea.sharebox{width:100%;font-family:var(--mono);background:var(--ink);color
       <div class="crlast" id="crLast" role="status" aria-live="polite"></div>
       <div class="crturn">
         <div class="who" id="crWho"></div>
-        <form class="answer" id="crForm" autocomplete="off" hidden style="margin-top:0">
+        <form class="answer crbox" id="crForm" autocomplete="off" hidden style="margin-top:0"><span class="lives" id="crLives" aria-label="Your lives">♥0</span>
           <label for="crInput" style="position:absolute;left:-9999px">Your answer</label>
           <input class="field" id="crInput" type="text" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="Type an answer to pass the flask">
           <button class="btn" type="submit" id="crSubmit">Pass it</button>
         </form>
+        <div class="crup" id="crUp"></div>
         <div class="feedback" id="crFb" role="status" aria-live="polite" style="text-align:center"></div>
         <div class="used" id="crUsed"></div>
         <div class="actions" id="crEnd" hidden style="justify-content:center"><button class="btn" id="crAgain" type="button">Back to the room</button><button class="btn ghost" type="button" data-home>Leave</button></div>
@@ -1767,6 +1783,272 @@ MORE.forEach(q=>{q.u=+q.sec[0];q.t={1:'phys',4:'phys',2:'inorg',5:'inorg',3:'org
  Object.keys(UNITS).forEach(u=>{UNITS[u].secIds=Object.keys(SECTIONS).filter(s=>s[0]===u);});
 })();
 
+/* Excited State: more accessible Y12/Y13 questions (added 2026-11-27).
+   Our own questions, guided by the CGP section structure. Same answer-line format as data.js. */
+const MORE3=[
+/* 1.1 Atomic structure */
+QQ('xcation','1.1',"Name a positive ion (cation).","Atoms lose electrons to form positive ions. Metals and hydrogen usually do this, and so does the ammonium ion.",[
+ "1|Sodium ion, Na⁺|sodium ion|Na+","1|Hydrogen ion, H⁺|hydrogen ion;proton|H+","1|Magnesium ion, Mg²⁺|magnesium ion|Mg2+","1|Calcium ion, Ca²⁺|calcium ion|Ca2+",
+ "2|Potassium ion, K⁺|potassium ion|K+","2|Ammonium ion, NH₄⁺|ammonium;ammonium ion|NH4+","2|Lithium ion, Li⁺|lithium ion|Li+","2|Aluminium ion, Al³⁺|aluminium ion|Al3+",
+ "2|Copper(II) ion, Cu²⁺|copper ion;copper(ii) ion;copper 2 ion|Cu2+","3|Iron(II) ion, Fe²⁺|iron(ii) ion;iron 2 ion;ferrous ion|Fe2+","3|Iron(III) ion, Fe³⁺|iron(iii) ion;iron 3 ion;ferric ion|Fe3+",
+ "3|Zinc ion, Zn²⁺|zinc ion|Zn2+","3|Barium ion, Ba²⁺|barium ion|Ba2+","3|Silver ion, Ag⁺|silver ion|Ag+","4|Oxonium ion, H₃O⁺|oxonium;hydronium;hydroxonium|H3O+",
+ "4|Lead(II) ion, Pb²⁺|lead ion;lead(ii) ion|Pb2+","4|Strontium ion, Sr²⁺|strontium ion|Sr2+","4|Chromium(III) ion, Cr³⁺|chromium ion;chromium(iii) ion|Cr3+",
+ "4|Cobalt(II) ion, Co²⁺|cobalt ion;cobalt(ii) ion|Co2+","5|Manganese(II) ion, Mn²⁺|manganese ion;manganese(ii) ion|Mn2+","5|Vanadium(III) ion, V³⁺|vanadium ion;vanadium(iii) ion|V3+",
+ "5|Nitronium ion, NO₂⁺|nitronium;nitronium ion|NO2+",
+ "!|chloride;oxide;sulfate;nitrate;hydroxide;carbonate|Cl-;O2-;SO42-;NO3-;OH-;CO32-|That's a negative ion. Cations are positive!"]),
+QQ('xanion','1.1',"Name a negative ion (anion).","Non-metals gain electrons to form negative ions. Many anions are groups of atoms, like sulfate or nitrate.",[
+ "1|Chloride ion, Cl⁻|chloride;chloride ion|Cl-","1|Hydroxide ion, OH⁻|hydroxide;hydroxide ion|OH-","1|Oxide ion, O²⁻|oxide;oxide ion|O2-","1|Sulfate ion, SO₄²⁻|sulfate;sulphate|SO42-",
+ "2|Nitrate ion, NO₃⁻|nitrate|NO3-","2|Carbonate ion, CO₃²⁻|carbonate|CO32-","2|Bromide ion, Br⁻|bromide|Br-","2|Fluoride ion, F⁻|fluoride|F-","2|Iodide ion, I⁻|iodide|I-",
+ "3|Sulfide ion, S²⁻|sulfide;sulphide|S2-","3|Hydrogencarbonate ion, HCO₃⁻|hydrogencarbonate;hydrogen carbonate;bicarbonate|HCO3-","3|Ethanoate ion, CH₃COO⁻|ethanoate;acetate|CH3COO-",
+ "3|Nitride ion, N³⁻|nitride|N3-","3|Phosphate ion, PO₄³⁻|phosphate|PO43-","4|Manganate(VII) ion, MnO₄⁻|manganate(vii);permanganate;manganate|MnO4-",
+ "4|Dichromate(VI) ion, Cr₂O₇²⁻|dichromate;dichromate(vi)|Cr2O72-","4|Nitrite ion, NO₂⁻|nitrite|NO2-","4|Sulfite ion, SO₃²⁻|sulfite;sulphite|SO32-",
+ "4|Hydride ion, H⁻|hydride|H-","4|Cyanide ion, CN⁻|cyanide|CN-","5|Thiosulfate ion, S₂O₃²⁻|thiosulfate;thiosulphate|S2O32-","5|Chlorate(I) ion, ClO⁻|chlorate(i);hypochlorite|ClO-",
+ "5|Tetrachlorocuprate(II), [CuCl₄]²⁻|tetrachlorocuprate|CuCl42-","5|Peroxide ion, O₂²⁻|peroxide|O22-",
+ "!|sodium;ammonium;hydrogen;calcium;magnesium|Na+;NH4+;H+;Ca2+;Mg2+|That's a positive ion. Anions are negative!"]),
+/* 1.2 Amount of substance */
+QQ('xdiatom','1.2',"Name an element that exists as diatomic molecules.","Seven elements are diatomic: H₂, N₂, O₂, F₂, Cl₂, Br₂ and I₂. Remember them with 'Have No Fear Of Ice Cold Beer'.",[
+ "1|Oxygen, O₂|oxygen|O2","1|Hydrogen, H₂|hydrogen|H2","1|Chlorine, Cl₂|chlorine|Cl2","2|Nitrogen, N₂|nitrogen|N2","2|Bromine, Br₂|bromine|Br2",
+ "3|Iodine, I₂|iodine|I2","3|Fluorine, F₂|fluorine|F2","5|Astatine, At₂ (predicted)|astatine|At2",
+ "!|helium;neon;argon|He;Ne;Ar|Noble gases exist as single atoms (monatomic).","!|sulfur;phosphorus|S8;P4|That element forms bigger molecules, like S₈ or P₄."]),
+QQ('xsmallmr','1.2',"Name a substance with a relative molecular (or atomic) mass below 20.","Add up the Aᵣ values: H = 1, He = 4, Li = 7, C = 12, N = 14, O = 16, F = 19.",[
+ "1|Water, H₂O (18)|water|H2O","1|Methane, CH₄ (16)|methane|CH4","1|Hydrogen, H₂ (2)|hydrogen|H2","2|Ammonia, NH₃ (17)|ammonia|NH3","2|Helium, He (4)|helium|He",
+ "3|Lithium, Li (6.9)|lithium|Li","3|Carbon, C (12)|carbon|C","3|Nitrogen atom, N (14)|nitrogen atom|N","3|Hydroxide ion, OH⁻ (17)|hydroxide|OH-",
+ "4|Beryllium, Be (9)|beryllium|Be","4|Boron, B (10.8)|boron|B","4|Fluorine atom, F (19)|fluorine atom|F","4|Oxygen atom, O (16)|oxygen atom|O",
+ "4|Ammonium ion, NH₄⁺ (18)|ammonium|NH4+","5|Deuterium, D₂ (4)|deuterium|D2","5|Oxonium ion, H₃O⁺ (19)|oxonium;hydronium|H3O+","5|Methyl radical, CH₃ (15)|methyl radical|CH3",
+ "!|oxygen;nitrogen;fluorine|O2;N2;F2|As diatomic molecules those are 28 or more. Check the molecule, not the atom.","!|neon;hydrogen fluoride|Ne;HF|That one is 20, not below 20!"]),
+QQ('xconc','1.2',"Name a unit or quantity you use in concentration or mole calculations.","n = m ÷ Mᵣ and n = c × V. Volumes in cm³ must be divided by 1000 to get dm³.",[
+ "1|Moles (mol)|mole;moles;mol;amount;amount of substance","1|Concentration|concentration","1|Mass (g)|mass;grams;gram;g",
+ "2|Volume|volume","2|mol dm⁻³|mol dm-3;mol/dm3;mol per dm3;moles per decimetre cubed;molar","2|Relative formula mass, Mᵣ|mr;relative formula mass;relative molecular mass;molar mass",
+ "3|dm³|dm3;decimetre cubed;cubic decimetre;litre;liter","3|cm³|cm3;centimetre cubed;cubic centimetre;ml;millilitre","3|Avogadro constant|avogadro;avogadro constant;avogadro's number;6.02 x 10^23",
+ "4|g mol⁻¹|g mol-1;g/mol;grams per mole","4|Mole ratio|mole ratio;molar ratio;stoichiometry","4|Molar gas volume (24 dm³)|molar volume;molar gas volume;24 dm3",
+ "5|Parts per million (ppm)|ppm;parts per million","5|g dm⁻³|g dm-3;g/dm3;grams per dm3","5|Atom economy|atom economy"]),
+/* 1.3 Bonding */
+QQ('xcov','1.3',"Name a simple covalent (simple molecular) substance.","Simple molecular substances have strong covalent bonds inside each molecule, but weak forces between molecules, so low melting points.",[
+ "1|Water, H₂O|water|H2O","1|Carbon dioxide, CO₂|carbon dioxide|CO2","1|Methane, CH₄|methane|CH4","1|Oxygen, O₂|oxygen|O2",
+ "2|Ammonia, NH₃|ammonia|NH3","2|Hydrogen chloride, HCl|hydrogen chloride|HCl","2|Chlorine, Cl₂|chlorine|Cl2","2|Nitrogen, N₂|nitrogen|N2","2|Ethanol|ethanol|C2H5OH",
+ "3|Iodine, I₂|iodine|I2","3|Sulfur, S₈|sulfur;sulphur|S8","3|Phosphorus, P₄|phosphorus;white phosphorus|P4","3|Glucose|glucose|C6H12O6","3|Sulfur dioxide, SO₂|sulfur dioxide|SO2",
+ "4|Buckminsterfullerene, C₆₀|buckminsterfullerene;c60;fullerene|C60","4|Boron trifluoride, BF₃|boron trifluoride|BF3","4|Phosphorus(V) chloride, PCl₅|phosphorus pentachloride;phosphorus(v) chloride|PCl5",
+ "5|Sulfur hexafluoride, SF₆|sulfur hexafluoride|SF6","5|Xenon tetrafluoride, XeF₄|xenon tetrafluoride|XeF4","5|Aluminium chloride dimer, Al₂Cl₆|aluminium chloride;al2cl6|Al2Cl6",
+ "!|diamond;graphite;silicon dioxide;silica;sand;silicon|SiO2;Si|That's a giant covalent structure, not simple molecular.","!|sodium chloride;salt;magnesium oxide|NaCl;MgO|That's ionic."]),
+QQ('xpolar','1.3',"Name a polar molecule (one with a permanent dipole).","A molecule is polar if it has polar bonds AND they don't cancel out. CO₂ and CCl₄ have polar bonds but are symmetrical, so they're non-polar.",[
+ "1|Water, H₂O|water|H2O","1|Hydrogen chloride, HCl|hydrogen chloride|HCl","2|Ammonia, NH₃|ammonia|NH3","2|Hydrogen fluoride, HF|hydrogen fluoride|HF",
+ "2|Ethanol|ethanol|C2H5OH","3|Chloromethane, CH₃Cl|chloromethane|CH3Cl","3|Hydrogen bromide, HBr|hydrogen bromide|HBr","3|Trichloromethane (chloroform), CHCl₃|trichloromethane;chloroform|CHCl3",
+ "3|Propanone|propanone;acetone|CH3COCH3","3|Sulfur dioxide, SO₂|sulfur dioxide|SO2","4|Hydrogen sulfide, H₂S|hydrogen sulfide;hydrogen sulphide|H2S","4|Carbon monoxide, CO|carbon monoxide|CO",
+ "4|Dichloromethane, CH₂Cl₂|dichloromethane|CH2Cl2","4|Methanol|methanol|CH3OH","5|Phosphine, PH₃|phosphine|PH3","5|Nitrogen dioxide, NO₂|nitrogen dioxide|NO2","5|Ozone, O₃|ozone|O3",
+ "5|Chlorine trifluoride, ClF₃|chlorine trifluoride|ClF3",
+ "!|carbon dioxide;tetrachloromethane;methane;boron trifluoride|CO2;CCl4;CH4;BF3|That molecule is symmetrical, so the dipoles cancel. It's non-polar.","!|chlorine;oxygen;nitrogen;hydrogen|Cl2;O2;N2;H2|Both atoms are the same, so there's no dipole."]),
+QQ('xdative','1.3',"Name a species that contains a dative covalent (coordinate) bond.","In a dative bond both shared electrons come from the same atom, e.g. the lone pair on N in NH₃ bonding to H⁺ to make NH₄⁺.",[
+ "1|Ammonium ion, NH₄⁺|ammonium;ammonium ion|NH4+","2|Oxonium ion, H₃O⁺|oxonium;hydronium;hydroxonium|H3O+","2|Carbon monoxide, CO|carbon monoxide|CO",
+ "3|Aluminium chloride dimer, Al₂Cl₆|aluminium chloride;al2cl6|Al2Cl6","3|Hexaaquacopper(II), [Cu(H₂O)₆]²⁺|hexaaquacopper;hexaaqua copper|Cu(H2O)62+",
+ "3|Any transition metal complex ion|complex ion;complex;transition metal complex","4|NH₃BF₃ (ammonia–boron trifluoride)|nh3bf3;ammonia boron trifluoride|NH3BF3",
+ "4|Hexaaquairon(III), [Fe(H₂O)₆]³⁺|hexaaquairon|Fe(H2O)63+","4|Tetrachlorocuprate(II), [CuCl₄]²⁻|tetrachlorocuprate|CuCl42-","4|Diamminesilver(I), [Ag(NH₃)₂]⁺ (Tollens')|diamminesilver;tollens|Ag(NH3)2+",
+ "5|Haemoglobin (Fe²⁺–O₂)|haemoglobin;hemoglobin","5|Cisplatin|cisplatin","5|Nitric acid, HNO₃|nitric acid|HNO3","5|Ozone, O₃|ozone|O3"]),
+/* 1.4 Energetics */
+QQ('xzerof','1.4',"Name a substance whose standard enthalpy of formation is zero.","ΔfH⦵ of an element in its standard state is zero by definition, e.g. O₂(g), C(graphite), Na(s).",[
+ "1|Oxygen, O₂(g)|oxygen|O2","1|Hydrogen, H₂(g)|hydrogen|H2","1|Carbon (graphite)|graphite;carbon|C","2|Nitrogen, N₂(g)|nitrogen|N2","2|Sodium, Na(s)|sodium|Na",
+ "2|Chlorine, Cl₂(g)|chlorine|Cl2","2|Iron, Fe(s)|iron|Fe","2|Magnesium, Mg(s)|magnesium|Mg","3|Bromine, Br₂(l)|bromine|Br2","3|Mercury, Hg(l)|mercury|Hg","3|Copper, Cu(s)|copper|Cu",
+ "3|Calcium|calcium|Ca","3|Zinc|zinc|Zn","3|Aluminium|aluminium;aluminum|Al","4|Iodine, I₂(s)|iodine|I2","4|Sulfur (rhombic)|sulfur;sulphur;rhombic sulfur|S","4|Helium|helium|He",
+ "4|Argon|argon|Ar","5|Phosphorus (white)|phosphorus;white phosphorus|P4","5|Fluorine, F₂(g)|fluorine|F2",
+ "!|diamond|Diamond isn't carbon's standard state (graphite is), so its ΔfH⦵ is not zero.","!|ozone|O3|Ozone isn't oxygen's standard state, so its ΔfH⦵ is not zero.",
+ "!|water;carbon dioxide;methane;sodium chloride;ammonia|H2O;CO2;CH4;NaCl;NH3|That's a compound. Only elements in their standard states have ΔfH⦵ = 0."]),
+QQ('xfuel','1.4',"Name a substance burned as a fuel.","Combustion is exothermic. ΔcH⦵ is the enthalpy change when 1 mole burns completely in oxygen.",[
+ "1|Methane (natural gas)|methane;natural gas|CH4","1|Petrol|petrol;gasoline","1|Coal|coal","1|Wood|wood",
+ "2|Hydrogen|hydrogen|H2","2|Propane|propane|C3H8","2|Butane|butane|C4H10","2|Diesel|diesel","2|Ethanol|ethanol|C2H5OH","2|Kerosene (jet fuel)|kerosene;paraffin;jet fuel",
+ "3|Octane|octane|C8H18","3|Biodiesel|biodiesel","3|Liquefied petroleum gas (LPG)|lpg;liquefied petroleum gas","3|Methanol|methanol|CH3OH","3|Charcoal|charcoal",
+ "4|Fuel oil|fuel oil;heavy fuel oil","4|Biogas|biogas","4|Peat|peat","4|Ethane|ethane|C2H6","4|Coke|coke","5|Hexane|hexane|C6H14","5|Paraffin wax (candles)|wax;paraffin wax;candle wax",
+ "5|Magnesium (flares)|magnesium|Mg","5|Hydrazine (rocket fuel)|hydrazine|N2H4","5|Ammonia (as a fuel)|ammonia|NH3",
+ "!|uranium;plutonium|Nuclear fuels release energy by fission, not by burning."]),
+/* 1.5 Kinetics */
+QQ('xfaster','1.5',"Name a way to make a reaction go faster.","More frequent successful collisions = faster rate. A catalyst gives a route with lower activation energy.",[
+ "1|Increase temperature|heat;heat it;temperature;increase temperature;higher temperature;warm it up","1|Add a catalyst|catalyst;add a catalyst;use a catalyst",
+ "1|Increase concentration|concentration;increase concentration;more concentrated;higher concentration","2|Increase surface area|surface area;increase surface area;powder;use a powder;crush;grind",
+ "2|Increase pressure (gases)|pressure;increase pressure;higher pressure","3|Stir the mixture|stir;stirring;shake","3|Use smaller particles or lumps|smaller pieces;smaller particles;smaller lumps;smaller chips",
+ "4|Use light (photochemical reactions)|light;uv light;ultraviolet;sunlight","4|Use an enzyme|enzyme","5|Use a more reactive reagent|more reactive;more reactive reagent",
+ "!|decrease temperature;cool;lower temperature;add water;dilute|Doing that would slow the reaction down."]),
+QQ('xindcat','1.5',"Name a catalyst used in an industrial process.","Industrial catalysts let reactions run fast at lower temperatures, which saves energy and money.",[
+ "1|Iron (Haber process)|iron|Fe","2|Vanadium(V) oxide (Contact process)|vanadium oxide;vanadium(v) oxide;vanadium pentoxide|V2O5","2|Platinum|platinum|Pt",
+ "2|Zeolites (catalytic cracking)|zeolite;zeolites","2|Phosphoric acid (hydration of ethene)|phosphoric acid;phosphoric(v) acid|H3PO4","3|Nickel (hydrogenation of oils)|nickel|Ni",
+ "3|Rhodium (catalytic converters)|rhodium|Rh","3|Palladium|palladium|Pd","3|Enzymes (yeast)|enzyme;enzymes;yeast;zymase","4|Aluminium oxide|aluminium oxide;alumina|Al2O3",
+ "4|Ziegler–Natta catalyst (poly(ethene))|ziegler-natta;ziegler natta","4|Concentrated sulfuric acid (esters)|sulfuric acid;sulphuric acid|H2SO4","4|Silica (silicon dioxide)|silica;silicon dioxide|SiO2",
+ "5|Chromium(III) oxide|chromium oxide;chromium(iii) oxide|Cr2O3","5|Copper (methanol production)|copper|Cu","5|Iron(III) oxide|iron oxide;iron(iii) oxide|Fe2O3","5|Cobalt|cobalt|Co"]),
+/* 1.6 Equilibria and redox */
+QQ('xrev','1.6',"Name a reversible reaction or change.","Reversible reactions can go both ways (⇌). In a closed system they reach dynamic equilibrium.",[
+ "1|Haber process (making ammonia)|haber;haber process;making ammonia;ammonia synthesis","2|Contact process (2SO₂ + O₂ ⇌ 2SO₃)|contact;contact process",
+ "2|Dehydrating hydrated copper(II) sulfate|copper sulfate;hydrated copper sulfate;copper sulphate;anhydrous copper sulfate","2|Esterification|esterification;making an ester;ester",
+ "2|Melting and freezing|melting;freezing;melting and freezing","3|Dissociation of a weak acid|weak acid;weak acid dissociation;ethanoic acid dissociating","3|Thermal decomposition of ammonium chloride|ammonium chloride",
+ "3|Hydration of ethene|hydration of ethene;steam and ethene;making ethanol from ethene","3|2NO₂ ⇌ N₂O₄|n2o4;no2;nitrogen dioxide;dinitrogen tetroxide","3|Indicator colour change|indicator",
+ "4|Ionisation of water (Kw)|ionisation of water;kw;water ionising","4|Making methanol (CO + 2H₂ ⇌ CH₃OH)|methanol;making methanol","4|Cobalt chloride water test|cobalt chloride;cobalt(ii) chloride",
+ "4|Haemoglobin binding oxygen|haemoglobin;hemoglobin","5|Hydrogen and iodine forming HI|hydrogen iodide;hi;h2 and i2","5|Chromate–dichromate equilibrium|chromate;dichromate;chromate dichromate",
+ "!|combustion;burning|Combustion isn't reversible: you can't un-burn a fuel!"]),
+QQ('xoxstate','1.6',"Name an element that can have more than one oxidation state in its compounds.","Transition metals, and non-metals like N, S and Cl, show lots of oxidation states. Group 1 and 2 metals don't.",[
+ "1|Iron (+2, +3)|iron|Fe","1|Copper (+1, +2)|copper|Cu","2|Manganese|manganese|Mn","2|Chromium|chromium|Cr","2|Sulfur|sulfur;sulphur|S","2|Nitrogen|nitrogen|N",
+ "2|Chlorine|chlorine|Cl","3|Vanadium|vanadium|V","3|Cobalt|cobalt|Co","3|Carbon|carbon|C","3|Lead (+2, +4)|lead|Pb","3|Tin (+2, +4)|tin|Sn","3|Oxygen (−2, −1 in peroxides)|oxygen|O",
+ "4|Phosphorus|phosphorus|P","4|Iodine|iodine|I","4|Bromine|bromine|Br","4|Nickel|nickel|Ni","4|Titanium|titanium|Ti","4|Hydrogen (+1, −1 in hydrides)|hydrogen|H",
+ "5|Osmium|osmium|Os","5|Xenon|xenon|Xe","5|Silver (+1, +2)|silver|Ag","5|Gold (+1, +3)|gold|Au","5|Mercury (+1, +2)|mercury|Hg",
+ "!|sodium;potassium;lithium;magnesium;calcium;barium;aluminium;zinc;fluorine|Na;K;Li;Mg;Ca;Ba;Al;Zn;F|That element has only one oxidation state in its compounds."]),
+/* 2.1 Periodicity */
+QQ('xper2','2.1',"Name an element in Period 2.","Period 2 runs from lithium to neon. Their outer electrons are in the n = 2 shell.",[
+ "1|Carbon|carbon|C","1|Oxygen|oxygen|O","1|Nitrogen|nitrogen|N","2|Lithium|lithium|Li","2|Neon|neon|Ne","2|Fluorine|fluorine|F","3|Boron|boron|B","3|Beryllium|beryllium|Be",
+ "!|hydrogen;helium|H;He|That's Period 1.","!|sodium;magnesium;chlorine;sulfur;argon;aluminium;silicon;phosphorus|Na;Mg;Cl;S;Ar;Al;Si;P|That's Period 3."]),
+QQ('xblock','2.1',"Name a block or region of the periodic table.","Blocks are named after the sub-shell holding the highest-energy electron: s, p, d and f.",[
+ "1|s-block|s block;s-block;s","1|p-block|p block;p-block;p","1|d-block|d block;d-block;d","2|Transition metals|transition metals;transition elements","2|Noble gases|noble gases;group 0;group 8",
+ "2|Halogens|halogens;group 7;group 17","2|Alkali metals|alkali metals;group 1","3|f-block|f block;f-block;f","3|Alkaline earth metals|alkaline earth metals;group 2",
+ "3|Metalloids|metalloids;semi-metals;semimetals","4|Lanthanides|lanthanides;lanthanoids;rare earths","4|Actinides|actinides;actinoids","4|Chalcogens (Group 16)|chalcogens;group 16;group 6",
+ "5|Pnictogens (Group 15)|pnictogens;group 15;group 5","5|Platinum group metals|platinum group;platinum group metals","5|Post-transition metals|post-transition metals;poor metals"]),
+/* 2.2 Group 2 and Group 7 */
+QQ('xg2cmpd','2.2',"Name a compound of a Group 2 metal.","Group 2 metals form 2+ ions, so their formulas are MX₂ with halides and hydroxides, and MO with oxide.",[
+ "1|Calcium carbonate|calcium carbonate;limestone;chalk|CaCO3","1|Magnesium oxide|magnesium oxide|MgO","2|Calcium hydroxide|calcium hydroxide;slaked lime;limewater|Ca(OH)2",
+ "2|Magnesium hydroxide|magnesium hydroxide;milk of magnesia|Mg(OH)2","2|Barium sulfate|barium sulfate;barium sulphate|BaSO4","2|Calcium oxide|calcium oxide;quicklime|CaO",
+ "2|Magnesium chloride|magnesium chloride|MgCl2","2|Calcium chloride|calcium chloride|CaCl2","3|Magnesium sulfate (Epsom salts)|magnesium sulfate;epsom salts|MgSO4",
+ "3|Barium chloride|barium chloride|BaCl2","3|Calcium sulfate (gypsum)|calcium sulfate;gypsum;plaster of paris|CaSO4","3|Magnesium carbonate|magnesium carbonate|MgCO3",
+ "3|Barium hydroxide|barium hydroxide|Ba(OH)2","4|Strontium carbonate|strontium carbonate|SrCO3","4|Calcium fluoride (fluorite)|calcium fluoride;fluorite;fluorspar|CaF2",
+ "4|Calcium nitrate|calcium nitrate|Ca(NO3)2","4|Magnesium nitride|magnesium nitride|Mg3N2","4|Calcium phosphate|calcium phosphate|Ca3(PO4)2","5|Strontium nitrate (red flares)|strontium nitrate|Sr(NO3)2",
+ "5|Beryllium chloride|beryllium chloride|BeCl2","5|Barium peroxide|barium peroxide|BaO2","5|Calcium carbide|calcium carbide|CaC2",
+ "!|sodium chloride;sodium hydroxide;potassium chloride|NaCl;NaOH;KCl|That's a Group 1 compound."]),
+QQ('xhalide','2.2',"Name a metal halide salt.","Halides are compounds of F, Cl, Br or I with a less electronegative element. Test for them with silver nitrate.",[
+ "1|Sodium chloride|sodium chloride;salt;table salt|NaCl","1|Potassium bromide|potassium bromide|KBr","1|Potassium iodide|potassium iodide|KI","2|Sodium bromide|sodium bromide|NaBr",
+ "2|Sodium iodide|sodium iodide|NaI","2|Potassium chloride|potassium chloride|KCl","2|Silver chloride|silver chloride|AgCl","2|Magnesium chloride|magnesium chloride|MgCl2",
+ "2|Calcium chloride|calcium chloride|CaCl2","3|Silver bromide|silver bromide|AgBr","3|Silver iodide|silver iodide|AgI","3|Sodium fluoride|sodium fluoride|NaF","3|Lithium chloride|lithium chloride|LiCl",
+ "3|Iron(III) chloride|iron(iii) chloride;iron chloride;ferric chloride|FeCl3","3|Copper(II) chloride|copper chloride;copper(ii) chloride|CuCl2","3|Aluminium chloride|aluminium chloride|AlCl3",
+ "4|Silver fluoride|silver fluoride|AgF","4|Calcium fluoride|calcium fluoride;fluorite|CaF2","4|Tin(II) fluoride (toothpaste)|tin fluoride;stannous fluoride;tin(ii) fluoride|SnF2",
+ "4|Lead(II) iodide|lead iodide;lead(ii) iodide|PbI2","4|Barium chloride|barium chloride|BaCl2","5|Caesium fluoride|caesium fluoride|CsF","5|Copper(I) iodide|copper(i) iodide|CuI",
+ "5|Uranium hexafluoride|uranium hexafluoride|UF6",
+ "!|hydrogen chloride;hydrochloric acid;hydrogen bromide|HCl;HBr|That's a hydrogen halide, not a metal halide salt."]),
+QQ('xhalogen2','2.2',"Name a use of a halogen or a halogen compound.","Chlorine treats water, fluoride protects teeth, iodine is an antiseptic and silver halides were used in photography.",[
+ "1|Water treatment (chlorine)|water treatment;treating water;drinking water;swimming pools;chlorinating water","1|Bleach|bleach","1|Toothpaste (fluoride)|toothpaste;fluoride toothpaste",
+ "2|Killing bacteria / disinfectant|disinfectant;killing bacteria;antiseptic;sterilising","2|Making PVC|pvc;poly(chloroethene);polyvinyl chloride","2|Table salt|table salt;salt;seasoning",
+ "2|Fluoridating water|fluoridation;water fluoridation","3|Photography (silver halides)|photography;photographic film;film","3|Non-stick pans (PTFE)|ptfe;non-stick;teflon",
+ "3|Iodine as an antiseptic|iodine antiseptic;iodine","3|Testing for starch (iodine)|starch test;testing for starch","4|Refrigerants (HFCs)|refrigerant;refrigerants;hfcs;hfc",
+ "4|Anaesthetics (halothane)|anaesthetic;anesthetic;halothane","4|Flame retardants (bromine compounds)|flame retardant;flame retardants","4|Iodised salt (thyroid)|iodised salt;thyroid",
+ "5|Making uranium hexafluoride (enriching uranium)|uranium enrichment;uranium hexafluoride","5|Halogen lamps|halogen lamp;halogen bulb","5|Pesticides|pesticide;pesticides"]),
+/* 3.1 Introduction to organic */
+QQ('xtwoC','3.1',"Name an organic compound with exactly two carbon atoms.","The 'eth-' stem means two carbons: ethane, ethene, ethanol, ethanal, ethanoic acid…",[
+ "1|Ethanol|ethanol|C2H5OH;CH3CH2OH","1|Ethane|ethane|C2H6","1|Ethene|ethene;ethylene|C2H4","2|Ethanoic acid (vinegar)|ethanoic acid;acetic acid|CH3COOH",
+ "2|Ethanal|ethanal;acetaldehyde|CH3CHO","2|Chloroethane|chloroethane|C2H5Cl","2|Ethyne|ethyne;acetylene|C2H2","3|Bromoethane|bromoethane|C2H5Br","3|Ethylamine|ethylamine;ethanamine|C2H5NH2",
+ "3|Ethane-1,2-diol|ethane-1,2-diol;ethylene glycol;ethanediol","3|Chloroethene|chloroethene;vinyl chloride|C2H3Cl","3|Methyl methanoate|methyl methanoate|HCOOCH3",
+ "4|Ethanoyl chloride|ethanoyl chloride;acetyl chloride|CH3COCl","4|Ethanenitrile|ethanenitrile;acetonitrile|CH3CN","4|Ethanamide|ethanamide;acetamide|CH3CONH2",
+ "4|Dimethyl ether (methoxymethane)|methoxymethane;dimethyl ether|CH3OCH3","4|Tetrafluoroethene|tetrafluoroethene|C2F4","4|Ethanedioic acid (oxalic acid)|ethanedioic acid;oxalic acid",
+ "5|1,1,1-Trichloroethane|trichloroethane","5|Glycine (aminoethanoic acid)|glycine;aminoethanoic acid",
+ "!|methane;methanol;methanal|CH4;CH3OH;HCHO|'Meth-' means one carbon.","!|propane;propanol;propanone;propene|C3H8;C3H6|'Prop-' means three carbons."]),
+QQ('xgasHC','3.1',"Name a hydrocarbon that is a gas at room temperature.","Small hydrocarbons (up to four carbons) have weak van der Waals forces, so they're gases at room temperature.",[
+ "1|Methane|methane|CH4","1|Ethane|ethane|C2H6","1|Propane|propane|C3H8","1|Butane|butane|C4H10","2|Ethene|ethene;ethylene|C2H4","2|Propene|propene;propylene|C3H6",
+ "3|Ethyne (acetylene)|ethyne;acetylene|C2H2","3|Methylpropane (isobutane)|methylpropane;2-methylpropane;isobutane","3|But-1-ene|but-1-ene;1-butene|C4H8","4|But-2-ene|but-2-ene;2-butene",
+ "4|Buta-1,3-diene|buta-1,3-diene;butadiene","4|Cyclopropane|cyclopropane","4|Methylpropene|methylpropene;2-methylpropene;isobutene","5|Cyclobutane|cyclobutane","5|Propyne|propyne",
+ "5|Neopentane (2,2-dimethylpropane)|2,2-dimethylpropane;neopentane",
+ "!|pentane;hexane;octane;benzene;cyclohexane|C5H12;C6H14;C8H18;C6H6;C6H12|That's a liquid at room temperature.","!|hydrogen;carbon dioxide|H2;CO2|That's a gas but not a hydrocarbon (needs C and H only)."]),
+/* 3.2 Alkanes and halogenoalkanes */
+QQ('xch4cl','3.2',"Name a product of methane reacting with chlorine in UV light.","Free-radical substitution gives a mixture: CH₃Cl, CH₂Cl₂, CHCl₃, CCl₄, HCl, and some ethane when two methyl radicals meet.",[
+ "1|Chloromethane|chloromethane|CH3Cl","1|Hydrogen chloride|hydrogen chloride;hydrochloric acid|HCl","2|Dichloromethane|dichloromethane|CH2Cl2","3|Trichloromethane (chloroform)|trichloromethane;chloroform|CHCl3",
+ "3|Tetrachloromethane|tetrachloromethane;carbon tetrachloride|CCl4","4|Ethane (termination)|ethane|C2H6","4|Methyl radical|methyl radical;methyl|CH3","4|Chlorine radical|chlorine radical;chlorine free radical|Cl",
+ "5|Chloroethane (from further reaction)|chloroethane|C2H5Cl","5|1,2-Dichloroethane|1,2-dichloroethane",
+ "!|water;carbon dioxide|H2O;CO2|That's a combustion product, not a chlorination product."]),
+QQ('xalkuse','3.2',"Name a use of an alkane or an alkane fraction.","Alkanes are mainly fuels, but crude oil fractions also give lubricants, bitumen and feedstock for chemicals.",[
+ "1|Fuel for cars (petrol)|petrol;car fuel;fuel for cars","1|Cooking or heating gas|cooking;heating;gas cooker;central heating;camping gas","2|Jet fuel (kerosene)|jet fuel;kerosene;aircraft fuel",
+ "2|Diesel for lorries and trains|diesel;lorries;trains","2|Lighter fuel (butane)|lighter;lighter fuel","3|Lubricating oil|lubricant;lubricating oil;engine oil","3|Road surfacing (bitumen)|bitumen;roads;tar;asphalt",
+ "3|Candle wax|candles;wax;paraffin wax","3|Making plastics (cracking feedstock)|plastics;cracking;feedstock;petrochemicals","4|Ship fuel (fuel oil)|ship fuel;fuel oil;ships",
+ "4|Solvents (hexane)|solvent;solvents;hexane","4|Petroleum jelly (Vaseline)|vaseline;petroleum jelly","5|Aerosol propellant|aerosol;propellant","5|Refrigerant (isobutane)|refrigerant;fridge"]),
+/* 3.3 Alkenes and alcohols */
+QQ('xethuse','3.3',"Name a product that can be made from ethene.","Ethene's C=C makes it reactive, so it's a key starting material for polymers and other chemicals.",[
+ "1|Poly(ethene) (polythene)|poly(ethene);polyethene;polythene;polyethylene","1|Ethanol|ethanol|C2H5OH","2|Ethane (with hydrogen)|ethane|C2H6","2|Bromoethane|bromoethane|C2H5Br",
+ "2|1,2-Dibromoethane|1,2-dibromoethane;dibromoethane","2|Chloroethane|chloroethane|C2H5Cl","3|Ethane-1,2-diol (antifreeze)|ethane-1,2-diol;ethylene glycol;antifreeze","3|Ethyl hydrogensulfate|ethyl hydrogensulfate;ethyl hydrogen sulfate",
+ "3|Chloroethene (for PVC)|chloroethene;vinyl chloride","3|PVC|pvc;poly(chloroethene)","4|Epoxyethane|epoxyethane;ethylene oxide","4|Ethanoic acid|ethanoic acid;acetic acid",
+ "4|Styrene (phenylethene)|styrene;phenylethene","4|Polystyrene|polystyrene;poly(phenylethene)","5|Ethylbenzene|ethylbenzene","5|Ethanal|ethanal|CH3CHO","5|Ethyl ethanoate|ethyl ethanoate"]),
+QQ('xc4h8','3.3',"Name an isomer with the molecular formula C₄H₈.","C₄H₈ fits CₙH₂ₙ, so it is an alkene or a cycloalkane. Don't forget the E and Z forms of but-2-ene!",[
+ "1|But-1-ene|but-1-ene;1-butene;butene","2|But-2-ene|but-2-ene;2-butene","3|(E)-but-2-ene|e-but-2-ene;(e)-but-2-ene;trans-but-2-ene;trans-2-butene","3|(Z)-but-2-ene|z-but-2-ene;(z)-but-2-ene;cis-but-2-ene;cis-2-butene",
+ "3|Methylpropene|methylpropene;2-methylpropene;2-methylprop-1-ene;isobutene","4|Cyclobutane|cyclobutane","5|Methylcyclopropane|methylcyclopropane",
+ "!|butane;methylpropane|C4H10|That's C₄H₁₀. C₄H₈ has two fewer hydrogens."]),
+/* 3.4 Organic analysis */
+QQ('xirgas','3.4',"Name a gas detected in the air by infrared analysis (e.g. in breathalysers or pollution monitors).","Bonds absorb IR at characteristic wavenumbers, so gases like CO, CO₂ and ethanol vapour can be measured.",[
+ "1|Carbon dioxide|carbon dioxide|CO2","1|Ethanol vapour (breathalyser)|ethanol;alcohol","2|Carbon monoxide|carbon monoxide|CO","2|Methane|methane|CH4","3|Water vapour|water vapour;water;steam|H2O",
+ "3|Nitrogen oxides|nitrogen oxides;nox;nitrogen dioxide;nitrogen monoxide|NO2;NO","3|Sulfur dioxide|sulfur dioxide|SO2","4|Nitrous oxide|nitrous oxide;dinitrogen oxide|N2O","4|Ozone|ozone|O3",
+ "4|Unburnt hydrocarbons|hydrocarbons;unburnt hydrocarbons","5|CFCs|cfcs;cfc;chlorofluorocarbons","5|Ammonia|ammonia|NH3",
+ "!|oxygen;nitrogen;argon|O2;N2;Ar|That gas doesn't absorb infrared (no changing dipole), so IR can't detect it."]),
+/* 4.1 Thermodynamics */
+QQ('xlattice','4.1',"Name a quantity that changes when you compare lattice enthalpies of two ionic compounds.","Smaller ions and bigger charges mean stronger attraction and a more exothermic lattice enthalpy of formation.",[
+ "1|Ionic charge|charge;ionic charge;charge on the ions","1|Ionic radius|ionic radius;size;ion size;radius","2|Charge density|charge density","2|Distance between ions|distance;distance between ions;interionic distance",
+ "3|Strength of electrostatic attraction|electrostatic attraction;attraction;strength of attraction","4|Covalent character (polarisation)|covalent character;polarisation;polarization",
+ "4|Lattice structure / arrangement|structure;lattice structure;arrangement","5|Coordination number|coordination number"]),
+/* 4.2 Rate equations and Kp */
+QQ('xkfactor','4.2',"Name something that changes the value of the rate constant, k.","k depends only on temperature (and on Eₐ, which a catalyst lowers). Changing concentration changes the rate, not k.",[
+ "1|Temperature|temperature;heat;increase temperature;decrease temperature","2|Adding a catalyst|catalyst;add a catalyst","3|Activation energy|activation energy;ea",
+ "4|Using an enzyme|enzyme","5|Changing the solvent|solvent;changing the solvent",
+ "!|concentration;pressure;surface area;volume|Changing that alters the rate, but not the rate constant k."]),
+/* 4.3 Electrode potentials */
+QQ('xreact','4.3',"Name a metal more reactive than copper.","Metals above copper in the reactivity series (more negative E⦵) can displace Cu²⁺ from solution.",[
+ "1|Zinc|zinc|Zn","1|Magnesium|magnesium|Mg","1|Iron|iron|Fe","2|Sodium|sodium|Na","2|Aluminium|aluminium;aluminum|Al","2|Potassium|potassium|K","2|Calcium|calcium|Ca",
+ "3|Lithium|lithium|Li","3|Lead|lead|Pb","3|Tin|tin|Sn","4|Nickel|nickel|Ni","4|Chromium|chromium|Cr","4|Manganese|manganese|Mn","4|Cobalt|cobalt|Co","5|Caesium|caesium|Cs",
+ "5|Barium|barium|Ba","5|Titanium|titanium|Ti","5|Cadmium|cadmium|Cd",
+ "!|silver;gold;platinum;mercury|Ag;Au;Pt;Hg|That metal is LESS reactive than copper."]),
+/* 4.4 Acids, bases and pH */
+QQ('xhome','4.4',"Name an acid or alkali found at home.","Kitchen and bathroom chemicals cover the whole pH scale, from vinegar (about pH 3) to oven cleaner (about pH 14).",[
+ "1|Vinegar (ethanoic acid)|vinegar;ethanoic acid;acetic acid","1|Lemon juice (citric acid)|lemon juice;citric acid;lemon","1|Bleach|bleach","2|Oven cleaner (sodium hydroxide)|oven cleaner;sodium hydroxide;caustic soda",
+ "2|Baking soda (sodium hydrogencarbonate)|baking soda;bicarbonate of soda;sodium hydrogencarbonate;sodium bicarbonate","2|Cola (phosphoric acid)|cola;phosphoric acid","2|Soap|soap",
+ "3|Toothpaste|toothpaste","3|Washing soda (sodium carbonate)|washing soda;sodium carbonate","3|Indigestion tablets (antacid)|antacid;indigestion tablet;milk of magnesia",
+ "3|Household ammonia cleaner|ammonia;ammonia cleaner","3|Descaler (methanoic or citric acid)|descaler;kettle descaler;methanoic acid","4|Car battery acid (sulfuric acid)|battery acid;sulfuric acid",
+ "4|Vitamin C (ascorbic acid)|vitamin c;ascorbic acid","4|Milk (lactic acid)|milk;lactic acid","4|Drain cleaner|drain cleaner;drain unblocker","5|Aspirin|aspirin",
+ "5|Tartaric acid (cream of tartar)|tartaric acid;cream of tartar","5|Rhubarb or spinach (oxalic acid)|oxalic acid;rhubarb"]),
+QQ('xsaltacid','4.4',"Name a salt and the acid it is made from (e.g. sodium chloride).","Hydrochloric acid makes chlorides, sulfuric acid makes sulfates, nitric acid makes nitrates and ethanoic acid makes ethanoates.",[
+ "1|Sodium chloride|sodium chloride|NaCl","1|Copper(II) sulfate|copper sulfate;copper(ii) sulfate|CuSO4","2|Potassium nitrate|potassium nitrate|KNO3","2|Magnesium sulfate|magnesium sulfate|MgSO4",
+ "2|Calcium chloride|calcium chloride|CaCl2","2|Zinc chloride|zinc chloride|ZnCl2","2|Ammonium nitrate|ammonium nitrate|NH4NO3","3|Sodium ethanoate|sodium ethanoate;sodium acetate|CH3COONa",
+ "3|Ammonium sulfate|ammonium sulfate|(NH4)2SO4","3|Sodium sulfate|sodium sulfate|Na2SO4","3|Silver nitrate|silver nitrate|AgNO3","3|Iron(II) sulfate|iron sulfate;iron(ii) sulfate|FeSO4",
+ "4|Ammonium chloride|ammonium chloride|NH4Cl","4|Sodium hydrogensulfate|sodium hydrogensulfate;sodium bisulfate|NaHSO4","4|Calcium ethanoate|calcium ethanoate",
+ "4|Potassium hydrogenphosphate|potassium hydrogenphosphate","5|Sodium methanoate|sodium methanoate","5|Sodium benzoate|sodium benzoate",
+ "!|sodium hydroxide;water;carbon dioxide|NaOH;H2O;CO2|That isn't a salt."]),
+/* 5.1 Period 3 */
+QQ('xp3cl','5.1',"Name a chloride of a Period 3 element.","Na and Mg form ionic chlorides; Al₂Cl₆, SiCl₄ and PCl₅ are covalent and react with water to give acidic solutions.",[
+ "1|Sodium chloride, NaCl|sodium chloride|NaCl","1|Magnesium chloride, MgCl₂|magnesium chloride|MgCl2","2|Aluminium chloride, AlCl₃ / Al₂Cl₆|aluminium chloride|AlCl3;Al2Cl6",
+ "3|Silicon tetrachloride, SiCl₄|silicon tetrachloride;silicon chloride;silicon(iv) chloride|SiCl4","3|Phosphorus(V) chloride, PCl₅|phosphorus pentachloride;phosphorus(v) chloride|PCl5",
+ "3|Phosphorus(III) chloride, PCl₃|phosphorus trichloride;phosphorus(iii) chloride|PCl3","4|Disulfur dichloride, S₂Cl₂|disulfur dichloride;sulfur chloride|S2Cl2",
+ "4|Sulfur dichloride, SCl₂|sulfur dichloride|SCl2",
+ "!|calcium chloride;potassium chloride;lithium chloride|CaCl2;KCl;LiCl|That element isn't in Period 3."]),
+/* 5.2 Transition metals */
+QQ('xtmuse','5.2',"Name an everyday use of a transition metal or one of its compounds.","Transition metals are strong, conduct well and make good catalysts and pigments.",[
+ "1|Iron/steel in buildings|steel;iron;buildings;construction;bridges","1|Copper in electrical wires|wires;electrical wiring;copper wires;copper","2|Catalytic converters (Pt, Rh, Pd)|catalytic converter;catalytic converters",
+ "2|Jewellery (gold, silver, platinum)|jewellery;jewelry;gold;silver","2|Coins|coins","2|Stainless steel cutlery|stainless steel;cutlery","3|Galvanising with zinc|galvanising;galvanizing;zinc coating",
+ "3|Titanium in hip replacements|hip replacement;implants;titanium","3|Pigments and paint (TiO₂, chromium)|paint;pigments;titanium dioxide;white paint","3|Haber process catalyst (iron)|haber;haber process",
+ "4|Cisplatin cancer treatment|cisplatin;cancer drug;chemotherapy","4|Chrome plating|chrome plating;chrome","4|Tungsten light-bulb filaments|filament;light bulb;tungsten",
+ "4|Haemoglobin (iron in blood)|haemoglobin;hemoglobin;blood","5|Vanadium(V) oxide in the Contact process|contact process;vanadium oxide","5|Nickel–cadmium batteries|nickel cadmium;nicad;batteries",
+ "5|Silver bromide in photography|photography;silver bromide","5|Cobalt-60 radiotherapy|cobalt-60;radiotherapy"]),
+QQ('xcomplex','5.2',"Name a complex ion.","A complex ion is a central metal ion with ligands joined by dative bonds, e.g. [Cu(H₂O)₆]²⁺.",[
+ "1|Hexaaquacopper(II), [Cu(H₂O)₆]²⁺|hexaaquacopper;hexaaquacopper(ii)|Cu(H2O)62+","2|Hexaaquairon(II), [Fe(H₂O)₆]²⁺|hexaaquairon(ii)|Fe(H2O)62+","2|Hexaaquairon(III), [Fe(H₂O)₆]³⁺|hexaaquairon(iii)|Fe(H2O)63+",
+ "2|Tetrachlorocuprate(II), [CuCl₄]²⁻|tetrachlorocuprate;tetrachlorocuprate(ii)|CuCl42-","2|Diamminesilver(I) (Tollens'), [Ag(NH₃)₂]⁺|diamminesilver;tollens|Ag(NH3)2+",
+ "3|Tetraamminediaquacopper(II), [Cu(NH₃)₄(H₂O)₂]²⁺|tetraamminediaquacopper(ii);tetraamminediaquacopper;tetraamminecopper","3|Hexaamminecobalt(II), [Co(NH₃)₆]²⁺|hexaamminecobalt;hexaamminecobalt(ii)","3|Tetrachlorocobaltate(II), [CoCl₄]²⁻|tetrachlorocobaltate|CoCl42-",
+ "3|Hexaaquachromium(III), [Cr(H₂O)₆]³⁺|hexaaquachromium;hexaaquachromium(iii)","3|Hexaaquaaluminium, [Al(H₂O)₆]³⁺|hexaaquaaluminium;hexaaquaaluminium(iii)","4|[Cu(EDTA)]²⁻|cu edta;edta complex",
+ "4|Cisplatin, [Pt(NH₃)₂Cl₂]|cisplatin","4|Hexacyanoferrate(II), [Fe(CN)₆]⁴⁻|hexacyanoferrate;ferrocyanide","4|[Cr(OH)₆]³⁻|hexahydroxochromate;chromate(iii)",
+ "5|Tris(ethane-1,2-diamine)nickel(II)|tris(ethylenediamine)nickel;ni(en)3","5|Haem|haem;heme","5|Hexaamminechromium(III)|hexaamminechromium;hexaamminechromium(iii)"]),
+/* 6.1 Isomerism and carbonyls */
+QQ('xc3o','6.1',"Name an organic compound with exactly three carbon atoms and one oxygen atom.","C₃ with one O: propan-1-ol, propan-2-ol, propanal, propanone and methoxyethane.",[
+ "1|Propanone (acetone)|propanone;acetone|CH3COCH3","1|Propan-1-ol|propan-1-ol;1-propanol;propanol","2|Propan-2-ol|propan-2-ol;2-propanol;isopropanol","2|Propanal|propanal;propionaldehyde|CH3CH2CHO",
+ "4|Methoxyethane|methoxyethane;ethyl methyl ether","4|Prop-2-en-1-ol (allyl alcohol)|prop-2-en-1-ol;allyl alcohol","4|Propenal (acrolein)|propenal;acrolein","5|Oxetane|oxetane","5|Epoxypropane|epoxypropane;propylene oxide",
+ "!|propanoic acid;methyl ethanoate;ethyl methanoate|That has two oxygen atoms.","!|ethanol;ethanal|C2H5OH;CH3CHO|That has only two carbons."]),
+/* 6.2 Aromatics and amines */
+QQ('xarouse','6.2',"Name an everyday product made using aromatic (benzene-ring) chemistry.","Benzene rings appear in medicines, dyes, plastics and explosives.",[
+ "1|Aspirin|aspirin","1|Paracetamol|paracetamol;acetaminophen","2|Polystyrene|polystyrene","2|Dyes|dye;dyes;azo dyes","2|TNT (explosive)|tnt;trinitrotoluene;explosive",
+ "3|Ibuprofen|ibuprofen","3|Kevlar|kevlar","3|PET (plastic bottles)|pet;plastic bottles;polyester;terylene","3|Antiseptics (TCP, Dettol)|antiseptic;tcp;dettol;phenol",
+ "4|Nylon (from benzene feedstock)|nylon","4|Paint stripper / solvents (toluene)|toluene;methylbenzene;solvent","4|Vanillin (vanilla flavouring)|vanillin;vanilla","4|Salicylic acid (spot cream)|salicylic acid",
+ "5|Aspartame (sweetener)|aspartame;sweetener","5|Benzocaine (local anaesthetic)|benzocaine","5|Paracetamol's precursor 4-aminophenol|4-aminophenol;aminophenol"]),
+/* 6.3 Polymers */
+QQ('xnatpoly','6.3',"Name a natural polymer.","Living things make polymers too: proteins from amino acids, starch and cellulose from glucose, DNA from nucleotides.",[
+ "1|Protein|protein;proteins","1|DNA|dna;deoxyribonucleic acid","1|Starch|starch","2|Cellulose|cellulose","2|Wool|wool","2|Silk|silk","2|Rubber (natural)|rubber;natural rubber;latex",
+ "3|RNA|rna;ribonucleic acid","3|Glycogen|glycogen","3|Keratin (hair, nails)|keratin;hair;nails","3|Cotton|cotton","3|Collagen|collagen","4|Chitin|chitin","4|Enzymes|enzyme;enzymes",
+ "4|Lignin (wood)|lignin;wood","5|Pectin|pectin","5|Amylopectin|amylopectin","5|Gelatin|gelatin","5|Spider silk|spider silk",
+ "!|nylon;polythene;poly(ethene);pvc;kevlar;polyester;terylene;polystyrene|That's a synthetic polymer."]),
+/* 6.4 Amino acids, proteins and DNA */
+QQ('xdrug','6.4',"Name a medicine or drug.","Many medicines are organic molecules designed to bind to a target in the body, e.g. cisplatin binds to DNA in cancer cells.",[
+ "1|Paracetamol|paracetamol;acetaminophen","1|Aspirin|aspirin","1|Ibuprofen|ibuprofen","2|Penicillin|penicillin;antibiotic","2|Insulin|insulin","2|Cisplatin|cisplatin",
+ "3|Amoxicillin|amoxicillin","3|Morphine|morphine","3|Codeine|codeine","3|Caffeine|caffeine","4|Salbutamol (inhaler)|salbutamol;ventolin","4|Omeprazole|omeprazole","4|Thalidomide|thalidomide",
+ "4|Antacid (magnesium hydroxide)|antacid;milk of magnesia","4|Statins|statin;statins;atorvastatin;simvastatin","5|Taxol (paclitaxel)|taxol;paclitaxel","5|Metformin|metformin",
+ "5|Warfarin|warfarin","5|Diamorphine (heroin, medical use)|diamorphine;heroin","5|Lithium carbonate|lithium carbonate"]),
+/* 6.5 Further synthesis and analysis */
+QQ('xsolvent','6.5',"Name a solvent used in the lab.","Polar solvents (water, ethanol) dissolve polar or ionic substances; non-polar ones (hexane) dissolve non-polar substances.",[
+ "1|Water|water|H2O","1|Ethanol|ethanol|C2H5OH","2|Propanone (acetone)|propanone;acetone","2|Hexane|hexane|C6H14","2|Cyclohexane|cyclohexane",
+ "3|Methanol|methanol|CH3OH","3|Dichloromethane|dichloromethane;dcm|CH2Cl2","3|Ethyl ethanoate|ethyl ethanoate;ethyl acetate","3|Trichloromethane (chloroform)|trichloromethane;chloroform|CHCl3",
+ "4|CDCl₃ (for NMR)|cdcl3;deuterated chloroform;deuterochloroform|CDCl3","4|Methylbenzene (toluene)|methylbenzene;toluene","4|Ethoxyethane (ether)|ethoxyethane;diethyl ether;ether",
+ "4|Tetrachloromethane|tetrachloromethane;carbon tetrachloride|CCl4","5|Dimethyl sulfoxide (DMSO)|dmso;dimethyl sulfoxide","5|Tetrahydrofuran (THF)|thf;tetrahydrofuran",
+ "5|Ethanenitrile (acetonitrile)|ethanenitrile;acetonitrile","5|Liquid ammonia|liquid ammonia;ammonia"])
+];
+MORE3.forEach(q=>{q.u=+q.sec[0];q.t={1:'phys',4:'phys',2:'inorg',5:'inorg',3:'org',6:'org'}[q.u];QUESTIONS.push(q);});
+
 /* Excited State answer engine: parsing, matching, seeding. No DOM here. */
 const TIERS=[null,
   {name:'Common',  pts:10, nm:656, col:'#ff5a4f', sq:'🟥'},
@@ -2363,7 +2645,7 @@ function renderMultiEnd(){
    checks the holder's submitted answer, and decides when the flask goes off. */
 let roomMode='race';
 document.querySelectorAll('.mp').forEach(b=>b.addEventListener('click',()=>{roomMode=b.dataset.mode;renderRoom();}));
-const CR_MAX=16,CR_BOOM=3500,CR_COUNT=4000;
+const CR_MAX=16,CR_BOOM=3500,CR_COUNT=4000,CR_NICHE=4,CR_BUB=3800; // tier 4+ (Rare, Ionising) wins a life back, up to the starting lives
 function flaskSVG(){
   return `<svg viewBox="0 0 100 120" aria-hidden="true"><defs><linearGradient id="liq" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--fl1)"/><stop offset="1" style="stop-color:var(--fl2)"/></linearGradient><clipPath id="fclip"><path d="M40 10 h20 v30 l26 58 a8 8 0 0 1 -7 12 h-58 a8 8 0 0 1 -7 -12 l26 -58 z"/></clipPath></defs>
   <g class="wob"><ellipse cx="50" cy="114" rx="36" ry="5" fill="#000" opacity=".35"/>
@@ -2418,7 +2700,7 @@ function crHostStep(){
       if(q&&sub&&typeof sub==='object'&&sub.g===cr.id&&sub.t===cr.turn){
         prepare(q);const a=+sub.a;
         if(Number.isInteger(a)&&a>=0&&a<q.answers.length&&!cr.used.includes(a)){
-          cr.used.push(a);cr.last={p:cr.holder,a};cr.holder=crNext(cr,cr.holder);cr.turn++;crFuse(cr,now);changed=true;
+          cr.used.push(a);cr.last={p:cr.holder,a};if(q.answers[a].tier>=CR_NICHE&&cr.lives[cr.holder]<cr.lives0){cr.lives[cr.holder]++;cr.last.life=1;}cr.holder=crNext(cr,cr.holder);cr.turn++;crFuse(cr,now);changed=true;
         }
       }
       if(now>=cr.explodeAt){cr.phase='boom';cr.boomIdx=cr.holder;cr.lives[cr.holder]=Math.max(0,cr.lives[cr.holder]-1);cr.nextAt=now+CR_BOOM;changed=true;}
@@ -2441,9 +2723,9 @@ function crOnPeers(h){
 }
 let crSeen='';
 function crEnter(c){
-  M.crId=c.id;crSeen='';$('crFb').textContent='';
+  M.crId=c.id;crSeen='';$('crFb').textContent='';M.bubs={};M.bubSeen={};M.bubPrimed=false;$('crInput').value='';delete $('crLives').dataset.v;
   views('chain');renderCR();
-  clearInterval(M.crAnim);M.crAnim=setInterval(()=>{if(M&&M.cr&&!$('chain').hidden)renderCRFlask();},400);
+  clearInterval(M.crAnim);M.crAnim=setInterval(()=>{if(M&&M.cr&&!$('chain').hidden){renderCRFlask();crAgeBubbles();}},400);
 }
 function crSeatPos(i,n){const a=-Math.PI/2+i*2*Math.PI/n;return{x:50+40*Math.cos(a),y:50+40*Math.sin(a)};}
 function crMyIdx(){if(!M||!M.cr)return -1;const mine=players().find(p=>p.isMe&&p.sameTab);return mine?M.cr.order.indexOf(mine.peer):-1;}
@@ -2455,6 +2737,27 @@ function renderCRFlask(){
   const cols={1:['#7cf5a0','#1f9d57'],2:['#ffd36b','#e08a1e'],3:['#ff8a6b','#d1281f']}[lvl];
   f.style.setProperty('--fl1',cols[0]);f.style.setProperty('--fl2',cols[1]);
 }
+function crBox(me,mine,ph){
+  const form=$('crForm'),inp=$('crInput'),cr=M.cr;
+  if(me<0){form.hidden=true;return;}
+  form.hidden=false;const lv=Math.max(0,+cr.lives[me]||0);const L=$('crLives');
+  if(L.dataset.v!==undefined&&lv>+L.dataset.v){L.classList.remove('gain');void L.offsetWidth;L.classList.add('gain');}
+  L.dataset.v=lv;L.textContent='♥'+lv;
+  if(lv<=0){inp.disabled=true;$('crSubmit').disabled=true;inp.placeholder='You\'re out. Watching the chain…';form.classList.remove('mine');return;}
+  form.classList.toggle('mine',!!mine);$('crSubmit').disabled=!mine;inp.placeholder=ph;
+}
+function crCollectBubbles(cr,q){ // answer bubbles by each seat: failed tries from players, accepted answers from the referee
+  if(!M.bubs)M.bubs={};if(!M.bubSeen)M.bubSeen={};
+  const now=Date.now(),prime=!M.bubPrimed;M.bubPrimed=true;
+  players().forEach(p=>{const t=p.presence.try;
+    if(!t||typeof t!=='object'||t.g!==cr.id||typeof t.x!=='string')return;
+    const k=p.peer+':'+t.n;if(M.bubSeen[k])return;M.bubSeen[k]=1;
+    if(!prime)M.bubs[p.peer]={x:String(t.x).slice(0,40),no:true,at:now};});
+  if(cr.last&&q&&q.answers[cr.last.a]){const k='L'+cr.id+':'+cr.turn;
+    if(!M.bubSeen[k]){M.bubSeen[k]=1;const a=q.answers[cr.last.a];
+      if(!prime)M.bubs[cr.order[cr.last.p]]={x:a.disp.split(',')[0]+(cr.last.life?'  +♥':''),col:TIERS[a.tier].col,at:now};}}
+}
+function crAgeBubbles(){document.querySelectorAll('#arena .sbub').forEach(e=>{if(Date.now()-(+e.dataset.at)>CR_BUB-600)e.classList.add('old');});}
 function renderCR(){
   if(!M||!M.cr)return;const cr=M.cr;const n=cr.order.length;const me=crMyIdx();
   const byPeer=new Map(players().map(p=>[p.peer,p]));
@@ -2463,6 +2766,7 @@ function renderCR(){
   $('crcard').style.setProperty('--ucol',q?UCOL[q.u]:'var(--sodium)');
   $('crKicker').textContent='Chain Reaction · '+roundName(cr.topic)+(cr.round?' · Round '+cr.round:'');
   // seats
+  crCollectBubbles(cr,q);const bnow=Date.now();
   const arena=$('arena');arena.querySelectorAll('.seat').forEach(e=>e.remove());arena.style.setProperty('--sk',n<=6?1:n<=9?.82:n<=12?.68:.58);
   cr.order.forEach((peer,i)=>{
     const p=byPeer.get(peer);const pos=crSeatPos(i,n);const d=document.createElement('div');
@@ -2472,6 +2776,8 @@ function renderCR(){
     const nick=p?pNick(p):'(left)';
     d.innerHTML=`<div class="av">${avatar(p?pAv(p):0)}</div><div class="nm"></div><div class="lv">${'♥'.repeat(Math.max(0,cr.lives[i]))}<i>${'♥'.repeat(Math.max(0,cr.lives0-cr.lives[i]))}</i></div>`;
     d.querySelector('.nm').textContent=nick+(i===me?' (you)':'');
+    const bb=M.bubs&&M.bubs[peer];
+    if(bb&&bnow-bb.at<CR_BUB){const e=document.createElement('div');e.className='sbub'+(bb.no?' no':'');e.dataset.at=bb.at;if(bb.col)e.style.setProperty('--c',bb.col);e.textContent=bb.x;d.appendChild(e);}
     arena.appendChild(d);
   });
   // flask position
@@ -2489,26 +2795,28 @@ function renderCR(){
   $('crEnd').hidden=cr.phase!=='over';
   if(cr.phase==='count'){
     $('crQ').textContent='Get ready…';$('crRule').textContent=`${n} players · ${cr.lives0} ${cr.lives0===1?'life':'lives'} each · answer to pass it on and reset the fuse`;
-    $('crWho').textContent='Starting in a moment';$('crWho').className='who';form.hidden=true;$('crUsed').innerHTML='';$('crLast').textContent='';
+    $('crWho').textContent='Starting in a moment';$('crWho').className='who';$('crUsed').innerHTML='';$('crLast').textContent='';
+    crBox(me,false,'Get ready…');$('crUp').textContent='';
   }else if(cr.phase==='play'){
-    $('crQ').textContent=q?q.q:'';$('crRule').textContent='Any correct answer passes the flask · no repeats this round';
+    $('crQ').textContent=q?q.q:'';$('crRule').textContent='Any correct answer passes it · no repeats · rare answers win a life back';
     const mine=cr.holder===me;
     $('crWho').textContent=mine?'Your turn! Answer to pass the flask':`${holderNick} is holding the flask…`;$('crWho').className='who'+(mine?' mine':'');
-    if(isNew){form.hidden=!mine;inp.disabled=false;$('crSubmit').disabled=false;inp.value='';$('crFb').textContent='';if(mine)setTimeout(()=>inp.focus({preventScroll:true}),40);}
+    crBox(me,mine,mine?'Your turn! Type an answer…':`${holderNick} is up…`);$('crUp').textContent=mine?'':`▸ ${holderNick} is up`;
+    if(isNew){if(me>=0&&cr.lives[me]>0){inp.disabled=false;}$('crFb').textContent='';if(mine)setTimeout(()=>inp.focus({preventScroll:true}),40);}
     if(cr.last&&q&&q.answers[cr.last.a]){const a=q.answers[cr.last.a];const lp=byPeer.get(cr.order[cr.last.p]);
-      $('crLast').innerHTML=`<span style="color:${TIERS[a.tier].col}">${esc(lp?pNick(lp):'?')}: ${esc(a.disp)}</span> → passed to ${esc(holderNick)}`;
+      $('crLast').innerHTML=`<span style="color:${TIERS[a.tier].col}">${esc(lp?pNick(lp):'?')}: ${esc(a.disp)}</span>${cr.last.life?` <span style="color:var(--t1)">+♥ niche answer, life back!</span>`:''} → passed to ${esc(holderNick)}`;
       if(isNew&&!RM){const r=arena.getBoundingClientRect(),pos=crSeatPos(cr.last.p,n);burst(r.left+r.width*pos.x/100,r.top+r.height*pos.y/100,TIERS[a.tier].col,14+a.tier*6,false);}}
     else $('crLast').textContent='';
     $('crUsed').innerHTML=q?cr.used.map(i=>q.answers[i]).filter(Boolean).map(a=>`<span style="--c:${TIERS[a.tier].col}">${esc(a.disp)}</span>`).join(''):'';
   }else if(cr.phase==='boom'){
-    form.hidden=true;const bp=byPeer.get(cr.order[cr.boomIdx]);const bn=bp?pNick(bp):'someone';
+    crBox(me,false,'KABOOM!');$('crUp').textContent='';const bp=byPeer.get(cr.order[cr.boomIdx]);const bn=bp?pNick(bp):'someone';
     $('crWho').textContent=(cr.boomIdx===me?'It went off on you! ':`It went off on ${bn}! `)+(cr.lives[cr.boomIdx]<=0?(cr.boomIdx===me?'You\'re out.':'They\'re out.'):'−1 life');$('crWho').className='who';
     if(isNew){const b=$('banner');b.textContent='KABOOM!';b.style.color='var(--t1)';b.style.textShadow='0 0 40px var(--t1)';b.classList.remove('go');void b.offsetWidth;b.classList.add('go');
       const r=arena.getBoundingClientRect(),pos=crSeatPos(cr.boomIdx,n);burst(r.left+r.width*pos.x/100,r.top+r.height*pos.y/100,'#ff8a3c',90,true);
       setTimeout(()=>{b.style.color='';b.style.textShadow='';},1400);}
     if(q)$('crUsed').innerHTML=`<span style="--c:var(--muted)">Answers nobody gave: ${esc(q.answers.filter((a,i)=>!cr.used.includes(i)).sort((x,y)=>y.tier-x.tier).slice(0,4).map(a=>a.disp).join(' / '))}</span>`;
   }else if(cr.phase==='over'){
-    form.hidden=true;const wp=cr.winner>=0?byPeer.get(cr.order[cr.winner]):null;
+    form.hidden=true;$('crUp').textContent='';const wp=cr.winner>=0?byPeer.get(cr.order[cr.winner]):null;
     $('crQ').textContent=cr.winner===me?'You survived the chain reaction!':(wp?pNick(wp)+' survived the chain reaction!':'Nobody survived!');
     $('crRule').textContent='Last one standing wins';$('crWho').textContent='';$('crLast').textContent='';$('crUsed').innerHTML='';
     $('crAgain').hidden=!M.isHost;
@@ -2517,16 +2825,18 @@ function renderCR(){
 }
 $('crForm').addEventListener('submit',e=>{
   e.preventDefault();if(!M||!M.cr)return;const cr=M.cr;
-  if(cr.phase!=='play'||cr.holder!==crMyIdx())return;
   const val=$('crInput').value.trim();if(!val)return;
+  if(cr.phase!=='play'||cr.holder!==crMyIdx()){const fb=$('crFb');fb.className='feedback';fb.textContent='Hold that thought. You can send it when the flask reaches you.';return;}
   const q=QUESTIONS.find(x=>x.id===cr.qid);if(!q)return;const r=judge(q,val);const fb=$('crFb');
   if(r.kind==='answer'){
     const idx=q.answers.indexOf(r.ans);
     if(cr.used.includes(idx)){fb.className='feedback trap';fb.textContent=`${r.ans.disp} has already been used this round. Think of another!`;$('crInput').select();return;}
-    fb.className='feedback ok';fb.textContent=(r.how==='exact'?'':`Accepted as ${r.ans.disp}. `)+`${TIERS[r.ans.tier].name}! Passing…`;$('crInput').disabled=true;$('crSubmit').disabled=true;
+    fb.className='feedback ok';fb.textContent=(r.how==='exact'?'':`Accepted as ${r.ans.disp}. `)+`${TIERS[r.ans.tier].name}! Passing…`;$('crInput').disabled=true;$('crSubmit').disabled=true;$('crInput').value='';
+    if(r.ans.tier>=CR_NICHE)fb.textContent+=cr.lives[crMyIdx()]<cr.lives0?' Niche answer: +1 life!':' Niche answer! (Already at full lives.)';
     M.r.presence({sub:{g:cr.id,t:cr.turn,a:idx}}).catch(()=>{});
     if(M.isHost)setTimeout(crHostStep,30);
   }else{fb.className='feedback'+(r.kind==='trap'?' trap':'');fb.textContent=r.kind==='trap'?r.msg:r.kind==='vague'?`"${val}" could mean more than one answer. Be more specific!`:`"${val}" isn't accepted. Try another!`;
+    M.tryN=(M.tryN||0)+1;M.r.presence({try:{g:cr.id,t:cr.turn,x:val.slice(0,40),n:M.tryN}}).catch(()=>{});
     const c=$('crForm');c.classList.remove('shake');void c.offsetWidth;c.classList.add('shake');$('crInput').select();}
 });
 $('crAgain').addEventListener('click',()=>{if(!M||!M.isHost)return;clearInterval(M.crTimer);M.crTimer=null;M.cr=null;M.crId=null;M.r.presence({cr:null}).catch(()=>{});views('lobby');showLobby('room');renderRoom();});
