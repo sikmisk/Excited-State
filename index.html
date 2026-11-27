@@ -24,6 +24,15 @@ body{font-family:var(--body);font-size:1rem;line-height:1.5;-webkit-font-smoothi
 header.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-bottom:16px;border-bottom:1px solid var(--rule)}
 .mark{font-family:var(--display);font-weight:800;font-size:1.35rem;letter-spacing:-.01em;display:flex;align-items:center;gap:10px;background:none;border:0;color:var(--fg);cursor:pointer;padding:0}
 .mark svg{width:30px;height:30px}
+.topr{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.sndwrap{position:relative}
+.sndbtn{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--plate);border:1px solid var(--rule);color:var(--fg);cursor:pointer;padding:0}
+.sndbtn svg{width:20px;height:20px}
+.sndbtn.off{color:var(--dim)}
+.sndpanel{position:absolute;right:0;top:calc(100% + 8px);z-index:40;width:min(260px,calc(100vw - 32px));background:var(--bench);border:1px solid var(--rule);border-radius:12px;padding:14px;display:grid;gap:10px;box-shadow:0 12px 30px rgba(0,0,0,.45)}
+.sndpanel label{display:grid;grid-template-columns:4.5em 1fr;gap:10px;align-items:center;font-size:.9rem}
+.sndpanel input[type=range]{accent-color:var(--sodium);width:100%}
+.sndpanel .btn{padding:8px 12px;font-size:.9rem}
 .spec{font-family:var(--mono);font-size:.75rem;color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
 button{font:inherit;cursor:pointer;color:inherit}
 button:focus-visible,input:focus-visible{outline:2px solid var(--sodium);outline-offset:2px}
@@ -327,7 +336,18 @@ textarea.sharebox{width:100%;font-family:var(--mono);background:var(--ink);color
 <div class="wrap">
   <header class="top">
     <button class="mark" id="homeBtn" type="button" aria-label="Excited State home"><span id="markIcon"></span>Excited State</button>
-    <span class="spec">AQA A Level Chemistry · 7405</span>
+    <div class="topr">
+      <span class="spec">AQA A Level Chemistry · 7405</span>
+      <div class="sndwrap">
+        <button class="sndbtn" id="sndBtn" type="button" aria-expanded="false" aria-controls="sndPanel" aria-label="Sound settings" title="Sound"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path id="sndWaves" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path id="sndX" d="M17 9l5 6M22 9l-5 6" style="display:none"/></svg></button>
+        <div class="sndpanel" id="sndPanel" hidden>
+          <span class="kicker">Sound</span>
+          <label for="sndMusic">Music <input type="range" id="sndMusic" min="0" max="100"></label>
+          <label for="sndFx">Effects <input type="range" id="sndFx" min="0" max="100"></label>
+          <button class="btn ghost" id="sndMute" type="button" aria-pressed="false">Mute all</button>
+        </div>
+      </div>
+    </div>
   </header>
 
   <!-- HOME -->
@@ -2219,6 +2239,93 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const RM=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
 const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+/* ───────── SOUND (all synthesised with Web Audio: no recordings, nothing to licence) ───────── */
+const SND=(()=>{
+  const pref=Object.assign({mute:false,mv:40,sv:80},store.get('es-snd')||{});
+  let ctx=null,master,musicBus,sfxBus,noiseBuf,scene='home',fuseLvl=0,fuseT=null;
+  const save=()=>store.set('es-snd',pref);
+  function ensure(){
+    if(ctx)return ctx;const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;
+    try{ctx=new AC();}catch(e){return null;}
+    master=ctx.createGain();master.connect(ctx.destination);const comp=ctx.createDynamicsCompressor();comp.connect(master);
+    musicBus=ctx.createGain();sfxBus=ctx.createGain();musicBus.connect(comp);sfxBus.connect(comp);vols();
+    noiseBuf=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate);const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+    return ctx;
+  }
+  function vols(){if(!ctx)return;const t=ctx.currentTime;master.gain.setTargetAtTime(pref.mute?0:1,t,.03);musicBus.gain.setTargetAtTime(pref.mv/100*.5,t,.05);sfxBus.gain.setTargetAtTime(pref.sv/100,t,.05);}
+  function ok(){return ctx&&ctx.state==='running'&&!pref.mute;}
+  function tone(f,dur,{type='sine',vol=.3,at=0,glide=0,attack=.005,bus=sfxBus}={}){
+    const t=ctx.currentTime+at,o=ctx.createOscillator(),g=ctx.createGain();
+    o.type=type;o.frequency.setValueAtTime(f,t);if(glide)o.frequency.exponentialRampToValueAtTime(Math.max(20,f*glide),t+dur);
+    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+attack);g.gain.exponentialRampToValueAtTime(.0008,t+dur);
+    o.connect(g);g.connect(bus);o.start(t);o.stop(t+dur+.05);
+  }
+  function noise(dur,{vol=.3,at=0,type='lowpass',f=1000,q=1,f2=0,bus=sfxBus}={}){
+    const t=ctx.currentTime+at,s=ctx.createBufferSource(),fl=ctx.createBiquadFilter(),g=ctx.createGain();
+    s.buffer=noiseBuf;fl.type=type;fl.frequency.setValueAtTime(f,t);fl.Q.value=q;if(f2)fl.frequency.exponentialRampToValueAtTime(f2,t+dur);
+    g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0008,t+dur);
+    s.connect(fl);fl.connect(g);g.connect(bus);s.start(t,Math.random());s.stop(t+dur+.05);
+  }
+  const FX={
+    bubble(){for(let i=0;i<4;i++)tone(300+Math.random()*500,.09,{vol:.1,at:i*.11+Math.random()*.05,glide:2.2});},
+    tick(){tone(1800,.035,{type:'square',vol:.05});noise(.03,{type:'highpass',f:3000,vol:.1});},
+    count(){tone(660,.09,{type:'triangle',vol:.14});},
+    go(){tone(990,.2,{type:'triangle',vol:.18});},
+    turn(){tone(880,.18,{type:'triangle',vol:.22});tone(1320,.25,{type:'triangle',vol:.18,at:.09});},
+    pass(){tone(660,.14,{type:'triangle',vol:.25});tone(990,.22,{type:'triangle',vol:.22,at:.08});noise(.18,{type:'bandpass',f:2500,f2:6000,q:2,vol:.06,at:.02});},
+    rare(){[523,659,784,1047,1319].forEach((f,i)=>tone(f,.28,{type:'triangle',vol:.17,at:i*.06}));noise(.5,{type:'highpass',f:6000,vol:.04,at:.1});},
+    wrong(){tone(180,.18,{type:'sawtooth',vol:.07,glide:.8});tone(150,.22,{type:'square',vol:.045,at:.06,glide:.8});},
+    boom(){noise(1.4,{vol:.9,f:3000,f2:80,q:.7});tone(90,.9,{vol:.8,glide:.35});tone(55,1.2,{type:'triangle',vol:.5,at:.02,glide:.5});noise(.25,{type:'highpass',f:2000,vol:.25});},
+    lose(){[440,370,311].forEach((f,i)=>tone(f,.3,{type:'triangle',vol:.2,at:i*.16,glide:.97}));},
+    win(){[523,659,784,1047].forEach((f,i)=>tone(f,.22,{type:'square',vol:.08,at:i*.12}));[1047,1319,1568].forEach(f=>tone(f,.9,{type:'triangle',vol:.13,at:.52}));tone(262,1.1,{type:'triangle',vol:.17,at:.52});}
+  };
+  function sfx(k,delay){if(!ok()||!FX[k])return;if(delay)setTimeout(()=>{if(ok())FX[k]();},delay);else FX[k]();}
+  // music: an original looping arpeggio (Am F C G), scheduled ahead of time
+  const CH=[[57,60,64,69],[53,57,60,65],[48,52,55,60],[55,59,62,67]],mtof=m=>440*Math.pow(2,(m-69)/12);
+  const mus={on:false,step:0,next:0,timer:null,tempo:96};
+  function musStep(){
+    if(!ctx)return;const spb=60/mus.tempo/2;
+    if(mus.next<ctx.currentTime-.5)mus.next=ctx.currentTime+.05;
+    while(mus.next<ctx.currentTime+.15){
+      const s=mus.step,ch=CH[Math.floor(s/8)%4],i=s%8,at=mus.next-ctx.currentTime;
+      tone(mtof(ch[[0,1,2,3,2,1,2,3][i]]+12),spb*1.6,{type:'triangle',vol:.09,at,bus:musicBus});
+      if(i===0){tone(mtof(ch[0]-12),spb*7.5,{vol:.22,at,attack:.04,bus:musicBus});ch.slice(1).forEach(m=>tone(mtof(m),spb*7.6,{vol:.035,at,attack:.3,bus:musicBus}));}
+      if(i%2===1)noise(.04,{type:'highpass',f:7000,vol:.05,at,bus:musicBus});
+      if(i===0||i===4)tone(110,.12,{vol:.18,at,glide:.4,bus:musicBus});
+      mus.step++;mus.next+=spb;
+    }
+  }
+  function music(on){
+    if(on&&!mus.on&&ctx&&ctx.state==='running'){mus.on=true;mus.next=ctx.currentTime+.08;mus.timer=setInterval(musStep,40);}
+    else if(!on&&mus.on){mus.on=false;clearInterval(mus.timer);}
+  }
+  function wantMusic(){return (scene==='play'||scene==='chain')&&pref.mv>0&&!pref.mute;}
+  function setScene(s){scene=s;if(s!=='chain')fuse(0);mus.tempo=96;music(wantMusic());}
+  // fuse: ticks get faster as the flask heats up, and the music speeds up with it
+  function fuse(l){
+    if(l===fuseLvl)return;fuseLvl=l;clearTimeout(fuseT);mus.tempo=l===3?132:l===2?112:96;
+    if(!l)return;
+    const loop=()=>{if(!fuseLvl)return;sfx('tick');if(fuseLvl===1&&Math.random()<.4)sfx('bubble');fuseT=setTimeout(loop,fuseLvl===1?700:fuseLvl===2?420:220);};loop();
+  }
+  // browsers only allow sound after the first tap or key press
+  const unlock=()=>{if(!ensure())return;if(ctx.state!=='running')ctx.resume().then(()=>music(wantMusic())).catch(()=>{});else music(wantMusic());};
+  addEventListener('pointerdown',unlock,true);addEventListener('keydown',unlock,true);
+  function set(p){Object.assign(pref,p);save();vols();music(wantMusic());}
+  return {sfx,setScene,fuse,set,pref};
+})();
+
+(function sndUI(){
+  const btn=$('sndBtn'),pan=$('sndPanel'),P=SND.pref;
+  const paint=()=>{$('sndMusic').value=P.mv;$('sndFx').value=P.sv;$('sndMute').setAttribute('aria-pressed',P.mute);$('sndMute').textContent=P.mute?'Unmute':'Mute all';
+    btn.classList.toggle('off',P.mute);$('sndWaves').style.display=P.mute?'none':'';$('sndX').style.display=P.mute?'':'none';};
+  paint();
+  btn.addEventListener('click',e=>{e.stopPropagation();pan.hidden=!pan.hidden;btn.setAttribute('aria-expanded',!pan.hidden);});
+  document.addEventListener('click',e=>{if(!pan.hidden&&!e.target.closest('.sndwrap')){pan.hidden=true;btn.setAttribute('aria-expanded','false');}});
+  $('sndMusic').addEventListener('input',e=>SND.set({mv:+e.target.value}));
+  $('sndFx').addEventListener('input',e=>{SND.set({sv:+e.target.value});});
+  $('sndFx').addEventListener('change',()=>SND.sfx('pass'));
+  $('sndMute').addEventListener('click',()=>{SND.set({mute:!P.mute});paint();});
+})();
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
 const dailyNo=()=>{const [y,m,d]=today().split('-').map(Number);return Math.floor((Date.UTC(y,m-1,d)-Date.UTC(2026,10,27))/864e5)+1;};
 const UCOL={1:'#ffc83a',2:'#3ccfff',3:'#52e07c',4:'#ff9a3c',5:'#b27bff',6:'#ff7bc2'};
@@ -2305,6 +2412,7 @@ function fxLoop(){
   if(parts.length)requestAnimationFrame(fxLoop);else{fxOn=false;fctx.clearRect(0,0,innerWidth,innerHeight);}
 }
 function celebrate(tier){
+  SND.sfx(tier>=4?'rare':'pass');
   const r=$('answerInput').getBoundingClientRect();const t=TIERS[tier];
   burst(r.left+r.width/2,r.top+r.height/2,t.col,10+tier*12,tier>=4);
   if(tier===5){const b=$('banner');b.textContent='IONISING!';b.classList.remove('go');void b.offsetWidth;b.classList.add('go');
@@ -2316,7 +2424,7 @@ $('tierList').innerHTML=TIERS.slice(1).map(t=>`<li><span class="sw" style="backg
 $('ugrid').innerHTML=Object.entries(UNITS).map(([u,U])=>`<div class="ucard" style="--ucol:${UCOL[u]}"><button class="uhead" type="button" data-topic="u${u}"><span class="ico">${unitIcon(+u)}</span><span><span class="meta">UNIT ${u} · ${QUESTIONS.filter(q=>q.u===+u).length} QUESTIONS</span><b>${esc(U.name)}</b><span class="go">Play whole unit</span></span></button><div class="uchips">${U.secIds.map(k=>`<button type="button" data-topic="s${k}">${esc(SECTIONS[k])}<small>${QUESTIONS.filter(q=>q.sec===k).length}</small></button>`).join('')}</div></div>`).join('');
 $('ugrid').querySelectorAll('[data-topic]').forEach(b=>b.addEventListener('click',()=>startSolo('practice',b.dataset.topic)));
 $('mixedBtn').addEventListener('click',()=>startSolo('practice','mixed'));
-function views(id){['home','lobby','play','end','chain'].forEach(s=>$(s).hidden=s!==id);window.scrollTo(0,0);}
+function views(id){['home','lobby','play','end','chain'].forEach(s=>$(s).hidden=s!==id);window.scrollTo(0,0);SND.setScene(id);}
 function renderHome(){
   const n=dailyNo(),rec=store.get('es-daily-'+today());
   $('dailyDate').textContent=new Date().toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'});
@@ -2360,10 +2468,11 @@ function showQuestion(q,i){
   [...$('slots').children].forEach((s,j)=>s.classList.toggle('cur',j===i));
   setTimeout(()=>inp.focus({preventScroll:true}),50);
 }
-function setTimer(left,total){$('timerBar').style.transform=`scaleX(${Math.max(0,left)/total})`;$('timer').classList.toggle('low',left<8);$('timeLeft').textContent=Math.ceil(Math.max(0,left))+' s';}
+let lastTick=-1;
+function setTimer(left,total){const sec=Math.ceil(left);if(left>0&&sec<=5&&sec!==lastTick){lastTick=sec;SND.sfx('tick');}if(sec>5)lastTick=-1;$('timerBar').style.transform=`scaleX(${Math.max(0,left)/total})`;$('timer').classList.toggle('low',left<8);$('timeLeft').textContent=Math.ceil(Math.max(0,left))+' s';}
 function markSlot(i,ans){const s=$('slots').children[i];if(!s)return;s.classList.remove('cur');s.style.background=ans?TIERS[ans.tier].col:'#3a3f5c';}
 function rejectFeedback(r,val){
-  const fb=$('feedback');
+  SND.sfx('wrong');const fb=$('feedback');
   if(r.kind==='trap'){fb.textContent=r.msg;fb.className='feedback trap';}
   else if(r.kind==='vague'){fb.textContent=`"${val}" could mean more than one answer. Be a bit more specific.`;fb.className='feedback trap';}
   else{fb.textContent=`"${val}" isn't on the list for this question. Try another.`;fb.className='feedback';}
@@ -2419,7 +2528,7 @@ $('dailyBtn').addEventListener('click',()=>startSolo('daily'));
 
 /* ───────── END ───────── */
 function showEnd(){
-  const n=dailyNo();
+  SND.sfx('win');const n=dailyNo();
   if(S.mode==='daily'){const k='es-daily-'+today();if(!store.get(k))store.set(k,{score:S.score,tiers:S.res.map(r=>r.ans?r.ans.tier:0)});}
   const best=store.get('es-best')||0;if(S.score>best)store.set('es-best',S.score);
   $('endKicker').textContent=S.mode==='daily'?'Daily reaction #'+n:S.mode==='multi'?'Live room '+M.code+' · '+roundName(S.topic):'Practice · '+roundName(S.topic);
@@ -2572,7 +2681,7 @@ function beginMultiGame(g){
 function multiTick(){
   if(!M||!S||!S.multi)return;
   const t=Date.now()-M.game.startAt;
-  if(t<0){$('count').hidden=false;$('countN').textContent=Math.ceil(-t/1000);$('countMsg').textContent=roundName(M.game.unit)+' · get ready';M.raf=requestAnimationFrame(multiTick);return;}
+  if(t<0){const cn=Math.ceil(-t/1000);if(cn!==M.lastCn){M.lastCn=cn;SND.sfx('count');}$('count').hidden=false;$('countN').textContent=cn;$('countMsg').textContent=roundName(M.game.unit)+' · get ready';M.raf=requestAnimationFrame(multiTick);return;}
   $('count').hidden=true;
   const idx=Math.floor(t/PER),within=t%PER;
   if(idx>=7){if(M.phaseKey!=='end'){M.phaseKey='end';if(S.i>=0&&S.i<7&&!S.locked)multiLock(null,'time');for(let k=0;k<7;k++)if(!S.res[k])S.res[k]={q:S.qs[k],ans:null,why:'time'};S.i=7;showEnd();}return;}
@@ -2733,7 +2842,7 @@ function renderCRFlask(){
   const cr=M.cr,f=$('flask');if(!cr)return;
   const el=cr.phase==='play'?(Date.now()-(+cr.roundAt||Date.now()))/1000:0;
   const lvl=el<6?1:el<13?2:3;
-  f.classList.toggle('l2',lvl===2);f.classList.toggle('l3',lvl===3);
+  f.classList.toggle('l2',lvl===2);f.classList.toggle('l3',lvl===3);SND.fuse(cr.phase==='play'?lvl:0);
   const cols={1:['#7cf5a0','#1f9d57'],2:['#ffd36b','#e08a1e'],3:['#ff8a6b','#d1281f']}[lvl];
   f.style.setProperty('--fl1',cols[0]);f.style.setProperty('--fl2',cols[1]);
 }
@@ -2790,6 +2899,12 @@ function renderCR(){
   // phase-specific
   const key=cr.id+':'+cr.round+':'+cr.phase+':'+cr.turn;
   const isNew=key!==crSeen;crSeen=key;
+  if(isNew){
+    if(cr.phase==='count')SND.sfx('count');
+    else if(cr.phase==='play'){if(cr.last&&q&&q.answers[cr.last.a]){SND.sfx(cr.last.life||q.answers[cr.last.a].tier>=CR_NICHE?'rare':'pass');}if(cr.holder===me)SND.sfx('turn',cr.last?260:0);}
+    else if(cr.phase==='boom'){SND.fuse(0);SND.sfx('boom');SND.sfx('lose',1000);}
+    else if(cr.phase==='over'){SND.fuse(0);SND.sfx('win');}
+  }
   const holderNick=(()=>{const p=byPeer.get(cr.order[cr.holder]);return p?pNick(p):'someone';})();
   const form=$('crForm'),inp=$('crInput');
   $('crEnd').hidden=cr.phase!=='over';
@@ -2836,7 +2951,7 @@ $('crForm').addEventListener('submit',e=>{
     M.r.presence({sub:{g:cr.id,t:cr.turn,a:idx}}).catch(()=>{});
     if(M.isHost)setTimeout(crHostStep,30);
   }else{fb.className='feedback'+(r.kind==='trap'?' trap':'');fb.textContent=r.kind==='trap'?r.msg:r.kind==='vague'?`"${val}" could mean more than one answer. Be more specific!`:`"${val}" isn't accepted. Try another!`;
-    M.tryN=(M.tryN||0)+1;M.r.presence({try:{g:cr.id,t:cr.turn,x:val.slice(0,40),n:M.tryN}}).catch(()=>{});
+    SND.sfx('wrong');M.tryN=(M.tryN||0)+1;M.r.presence({try:{g:cr.id,t:cr.turn,x:val.slice(0,40),n:M.tryN}}).catch(()=>{});
     const c=$('crForm');c.classList.remove('shake');void c.offsetWidth;c.classList.add('shake');$('crInput').select();}
 });
 $('crAgain').addEventListener('click',()=>{if(!M||!M.isHost)return;clearInterval(M.crTimer);M.crTimer=null;M.cr=null;M.crId=null;M.r.presence({cr:null}).catch(()=>{});views('lobby');showLobby('room');renderRoom();});
